@@ -36,6 +36,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -55,6 +57,9 @@ import com.quran.arabic.bangla.data.TafsirDisplayMode
 import com.quran.arabic.bangla.data.TafsirDownloadState
 import com.quran.arabic.bangla.data.TafsirSearchResult
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -78,6 +83,7 @@ fun TafsirLibraryScreen(
     onOpenAyah: (surahId: Int, ayahNum: Int) -> Unit = { _, _ -> }
 ) {
     val extraColors = LocalQuranColors.current
+    var pendingDelete by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<PendingDeleteRequest?>(null) }
 
     Column(
         modifier = Modifier
@@ -329,7 +335,18 @@ fun TafsirLibraryScreen(
                                     contentDescription = "সম্পন্ন",
                                     tint = extraColors.accent
                                 )
-                                IconButton(onClick = { onDeleteEdition(edition.slug) }) {
+                                IconButton(
+                                    onClick = {
+                                        pendingDelete = PendingDeleteRequest(
+                                            title = "তাফসীর মুছে ফেলবেন?",
+                                            itemLabel = edition.nameBn,
+                                            impactSummary = "ডাউনলোড করা ${QuranText.bnNum(count)}টি সূরার অফলাইন তাফসীর ফাইল মুছে যাবে। পরে আবার ইন্টারনেট থেকে ডাউনলোড করতে হবে।",
+                                            tier = DeleteTier.MEDIUM,
+                                            confirmButtonLabel = "তাফসীর মুছুন",
+                                            onConfirm = { onDeleteEdition(edition.slug) }
+                                        )
+                                    }
+                                ) {
                                     Icon(Icons.Filled.Delete, contentDescription = "মুছে ফেলুন", tint = extraColors.subText)
                                 }
                             } else {
@@ -340,7 +357,18 @@ fun TafsirLibraryScreen(
                                     Icon(Icons.Filled.Download, contentDescription = "ডাউনলোড", tint = extraColors.accent)
                                 }
                                 if (count > 0) {
-                                    IconButton(onClick = { onDeleteEdition(edition.slug) }) {
+                                    IconButton(
+                                        onClick = {
+                                            pendingDelete = PendingDeleteRequest(
+                                                title = "তাফসীরের আংশিক ফাইল মুছবেন?",
+                                                itemLabel = edition.nameBn,
+                                                impactSummary = "ডাউনলোড করা ${QuranText.bnNum(count)}টি সূরার অফলাইন তাফসীর ফাইল মুছে যাবে।",
+                                                tier = DeleteTier.MEDIUM,
+                                                confirmButtonLabel = "মুছে ফেলুন",
+                                                onConfirm = { onDeleteEdition(edition.slug) }
+                                            )
+                                        }
+                                    ) {
                                         Icon(Icons.Filled.Delete, contentDescription = "মুছে ফেলুন", tint = extraColors.subText)
                                     }
                                 }
@@ -378,5 +406,13 @@ fun TafsirLibraryScreen(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingDelete = null }
+        )
     }
 }

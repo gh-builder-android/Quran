@@ -32,6 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 
 data class VerifiedAmalItem(
@@ -119,6 +126,7 @@ fun DailyAmalScreen(
     val extraColors = LocalQuranColors.current
     val fmt = { n: Int -> QuranText.formatNum(n, preferences.useBanglaDigits) }
     val doneCount = preferences.dailyAmalDoneIds.count { id -> VERIFIED_DAILY_AMALS.any { it.id == id } }
+    var pendingDelete by remember { mutableStateOf<PendingDeleteRequest?>(null) }
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(
@@ -178,7 +186,19 @@ fun DailyAmalScreen(
                             )
                         }
                         if (doneCount > 0) {
-                            OutlinedButton(onClick = onResetToday, modifier = Modifier.heightIn(min = 48.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    pendingDelete = PendingDeleteRequest(
+                                        title = "দৈনিক আমল রিসেট",
+                                        itemLabel = "আজকের সম্পন্ন আমল (${fmt(doneCount)}টি)",
+                                        impactSummary = "আজকের সব আমলের টিকচিহ্ন মুছে আবার ০ থেকে শুরু হবে।",
+                                        tier = DeleteTier.MEDIUM,
+                                        confirmButtonLabel = "রিসেট নিশ্চিত করুন",
+                                        onConfirm = onResetToday
+                                    )
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
                                 Text("রিসেট", fontFamily = banglaFont, fontSize = 12.sp)
                             }
                         }
@@ -236,5 +256,13 @@ fun DailyAmalScreen(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingDelete = null }
+        )
     }
 }

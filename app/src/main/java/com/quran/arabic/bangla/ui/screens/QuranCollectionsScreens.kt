@@ -48,6 +48,9 @@ import com.quran.arabic.bangla.data.IslamicData
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.Surah
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -273,6 +276,7 @@ fun ReadingHistoryScreen(
     val extraColors = LocalQuranColors.current
     val fmt = { n: Int -> QuranText.formatNum(n, useBanglaDigits) }
     val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.US) }
+    var pendingDelete by remember { mutableStateOf<PendingDeleteRequest?>(null) }
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         CollectionHeader("রিডিং হিস্ট্রি (সাম্প্রতিক পড়া)", banglaFont, onBack)
@@ -299,7 +303,19 @@ fun ReadingHistoryScreen(
                 }
             } else {
                 item {
-                    OutlinedButton(onClick = onClearHistory, modifier = Modifier.heightIn(min = 48.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            pendingDelete = PendingDeleteRequest(
+                                title = "রিডিং হিস্ট্রি মুছুন",
+                                itemLabel = "সকল পড়ার ইতিহাস (${fmt(history.size)}টি)",
+                                impactSummary = "আপনি সম্প্রতি যেসব সূরা ও আয়াত পড়েছেন তার সম্পূর্ণ তালিকা স্থায়ীভাবে মুছে যাবে।",
+                                tier = DeleteTier.MEDIUM,
+                                confirmButtonLabel = "সব মুছে ফেলুন",
+                                onConfirm = onClearHistory
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text("ইতিহাস মুছে ফেলুন", fontFamily = banglaFont)
                     }
                 }
@@ -337,6 +353,14 @@ fun ReadingHistoryScreen(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingDelete = null }
+        )
     }
 }
 

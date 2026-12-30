@@ -79,6 +79,9 @@ import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.SearchSummary
 import com.quran.arabic.bangla.data.Surah
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.components.QuickGoToDialog
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 
@@ -119,6 +122,7 @@ fun HomeScreen(
     val isSearching = trimmedQuery.isNotEmpty()
     var filterSurahId by remember(trimmedQuery) { mutableIntStateOf(0) }
     var showGoToDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var pendingDelete by remember { androidx.compose.runtime.mutableStateOf<PendingDeleteRequest?>(null) }
 
     val hijriInfo = remember(preferences.hijriOffsetDays, preferences.useBanglaDigits) {
         IslamicData.getHijriDate(preferences.hijriOffsetDays, preferences.useBanglaDigits)
@@ -412,7 +416,16 @@ fun HomeScreen(
                                             modifier = Modifier
                                                 .heightIn(min = 32.dp)
                                                 .clip(RoundedCornerShape(16.dp))
-                                                .clickable(onClick = onClearSearchHistory)
+                                                .clickable {
+                                                    pendingDelete = PendingDeleteRequest(
+                                                        title = "সার্চ ইতিহাস মুছুন",
+                                                        itemLabel = "সকল সাম্প্রতিক সার্চ (${QuranText.bnNum(preferences.searchHistory.size)}টি)",
+                                                        impactSummary = "সার্চ বক্সের নিচে থাকা সাম্প্রতিক সার্চের তালিকা মুছে যাবে।",
+                                                        tier = DeleteTier.LOW,
+                                                        confirmButtonLabel = "মুছে ফেলুন",
+                                                        onConfirm = onClearSearchHistory
+                                                    )
+                                                }
                                         ) {
                                             Box(
                                                 contentAlignment = Alignment.Center,
@@ -667,6 +680,14 @@ fun HomeScreen(
             onJump = onOpenSurah,
             onInvalid = onToast,
             onDismiss = { showGoToDialog = false }
+        )
+    }
+
+    pendingDelete?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingDelete = null }
         )
     }
 }

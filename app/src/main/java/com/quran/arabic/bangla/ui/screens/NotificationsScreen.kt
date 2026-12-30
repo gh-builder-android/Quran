@@ -65,10 +65,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quran.arabic.bangla.R
+import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.notifications.InboxNotification
 import com.quran.arabic.bangla.notifications.NotificationHelper
 import com.quran.arabic.bangla.notifications.NotificationType
+import com.quran.arabic.bangla.ui.components.DeleteTier
 import com.quran.arabic.bangla.ui.components.MarkdownText
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -89,7 +93,7 @@ fun NotificationsScreen(
 ) {
     val context = LocalContext.current
     val extraColors = LocalQuranColors.current
-    var showClearDialog by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<PendingDeleteRequest?>(null) }
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
 
     LaunchedEffect(Unit) {
@@ -129,7 +133,16 @@ fun NotificationsScreen(
                 )
                 if (notifications.isNotEmpty()) {
                     IconButton(
-                        onClick = { showClearDialog = true },
+                        onClick = {
+                            pendingDelete = PendingDeleteRequest(
+                                title = "সব নোটিফিকেশন মুছবেন?",
+                                itemLabel = "ইনবক্সের সকল বার্তা (${QuranText.bnNum(notifications.size)}টি)",
+                                impactSummary = "ইনবক্সে জমা থাকা সবগুলো ঘোষণা, মানবতার বার্তা ও আপডেট নোটিশ স্থায়ীভাবে মুছে যাবে।",
+                                tier = DeleteTier.MEDIUM,
+                                confirmButtonLabel = "সব মুছুন",
+                                onConfirm = onClearAll
+                            )
+                        },
                         modifier = Modifier.testTag("notifications_clear_all")
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = "সব মুছুন", tint = extraColors.headerAccent)
@@ -181,7 +194,16 @@ fun NotificationsScreen(
                         item = item,
                         banglaFont = banglaFont,
                         dateLabel = dateFmt.format(Date(item.timestampMs)),
-                        onDelete = { onDeleteOne(item.id) },
+                        onDelete = {
+                            pendingDelete = PendingDeleteRequest(
+                                title = "নোটিফিকেশনটি মুছবেন?",
+                                itemLabel = item.title,
+                                impactSummary = "শুধুমাত্র এই একটি বার্তা ইনবক্স থেকে মুছে যাবে।",
+                                tier = DeleteTier.LOW,
+                                confirmButtonLabel = "মুছুন",
+                                onConfirm = { onDeleteOne(item.id) }
+                            )
+                        },
                         onOpenLink = { url ->
                             val fixed = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
                             try {
@@ -198,27 +220,11 @@ fun NotificationsScreen(
         }
     }
 
-    if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text("সব নোটিফিকেশন মুছবেন?", fontFamily = banglaFont, fontWeight = FontWeight.Bold) },
-            text = { Text("ইনবক্সে থাকা সবগুলো বার্তা একসাথে মুছে ফেলা হবে।", fontFamily = banglaFont) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onClearAll()
-                        showClearDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("সব মুছুন", fontFamily = banglaFont)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("বাতিল", fontFamily = banglaFont)
-                }
-            }
+    pendingDelete?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingDelete = null }
         )
     }
 }

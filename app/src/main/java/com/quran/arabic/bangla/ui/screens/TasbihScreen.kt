@@ -54,6 +54,9 @@ import androidx.compose.ui.unit.sp
 import com.quran.arabic.bangla.data.IslamicData
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -72,6 +75,7 @@ fun TasbihScreen(
     val haptic = LocalHapticFeedback.current
     val preset = IslamicData.TASBIH_PRESETS.getOrElse(preferences.tasbihDhikrIndex) { IslamicData.TASBIH_PRESETS.first() }
     var customInput by remember { mutableStateOf(preferences.tasbihCustomDhikr) }
+    var pendingReset by remember { mutableStateOf<PendingDeleteRequest?>(null) }
     val fmt = { n: Int -> QuranText.formatNum(n, preferences.useBanglaDigits) }
     val target = preferences.tasbihTarget
     val progress = if (target > 0) (preferences.tasbihCount.toFloat() / target).coerceIn(0f, 1f) else 0f
@@ -190,7 +194,21 @@ fun TasbihScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = extraColors.subText
                             )
-                            OutlinedButton(onClick = onReset, modifier = Modifier.heightIn(min = 48.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (preferences.tasbihCount > 0) {
+                                        pendingReset = PendingDeleteRequest(
+                                            title = "তাসবীহ গণনা রিসেট করবেন?",
+                                            itemLabel = "বর্তমান গণনা (${fmt(preferences.tasbihCount)})",
+                                            impactSummary = "বর্তমান রাউন্ডের গণনা শূন্য (০) হয়ে যাবে। তবে সর্বমোট যিকির (${fmt(preferences.tasbihLifetimeTotal)}) নিরাপদ থাকবে।",
+                                            tier = DeleteTier.MEDIUM,
+                                            confirmButtonLabel = "রিসেট করুন",
+                                            onConfirm = onReset
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(" রিসেট", fontFamily = banglaFont)
                             }
@@ -245,5 +263,13 @@ fun TasbihScreen(
                 }
             }
         }
+    }
+
+    pendingReset?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingReset = null }
+        )
     }
 }

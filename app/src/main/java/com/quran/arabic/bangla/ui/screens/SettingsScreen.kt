@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -69,6 +70,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,11 +89,15 @@ import androidx.compose.ui.unit.sp
 import com.quran.arabic.bangla.R
 import com.quran.arabic.bangla.data.AppThemeMode
 import com.quran.arabic.bangla.data.ArabicFontOption
+import com.quran.arabic.bangla.data.DataSafetyManager
 import com.quran.arabic.bangla.data.QuranConstants
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.SleepTimerOption
 import com.quran.arabic.bangla.data.TafsirDownloadState
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import com.quran.arabic.bangla.ui.theme.paletteFor
 import com.quran.arabic.bangla.ui.theme.rememberArabicFontFamily
@@ -139,6 +148,9 @@ fun SettingsScreen(
     onSwipeToChangeSurahChange: (Boolean) -> Unit = {},
     onExportBackup: (Uri) -> Unit = {},
     onImportBackup: (Uri) -> Unit = {},
+    onSelectAutoBackupFolder: (Uri) -> Unit = {},
+    onSyncAutoBackupNow: () -> Unit = {},
+    onRestoreFromAutoBackupFolder: (Uri) -> Unit = {},
     currentVersionName: String,
     updateState: AppUpdateState,
     onCheckUpdate: () -> Unit,
@@ -151,6 +163,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val extraColors = LocalQuranColors.current
     val currentArabicFont = rememberArabicFontFamily(preferences.arabicFont)
+    var pendingDelete by remember { mutableStateOf<PendingDeleteRequest?>(null) }
+    var backupFolderLabel by remember {
+        mutableStateOf(DataSafetyManager.getFolderDisplayName(DataSafetyManager.getBackupFolderUri(context)))
+    }
+    var lastSyncLabel by remember {
+        mutableStateOf(DataSafetyManager.getLastBackupLabel(context))
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -159,6 +178,22 @@ fun SettingsScreen(
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onImportBackup(uri) }
+
+    val selectBackupFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            onSelectAutoBackupFolder(uri)
+            backupFolderLabel = DataSafetyManager.getFolderDisplayName(uri)
+            lastSyncLabel = DataSafetyManager.getLastBackupLabel(context)
+        }
+    }
+
+    val restoreFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) onRestoreFromAutoBackupFolder(uri)
+    }
 
     fun sendFeedbackEmail() {
         val versionName = try {
@@ -324,6 +359,74 @@ fun SettingsScreen(
             }
 
             item {
+                SectionCard(title = "ডাটা সুরক্ষা ও Keep Data (WhatsApp স্টাইলের চেয়েও উন্নত)") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Security,
+                                contentDescription = null,
+                                tint = extraColors.accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = "১. ক্যাশ ক্লিয়ার সম্পূর্ণ নিরাপদ: আপনার ডাউনলোড করা অডিও (${QuranText.formatBytes(totalAudioBytes)}), তাফসীর/নুযূল (${QuranText.formatBytes(totalTafsirBytes)}), বুকমার্ক ও খতম হিসাব ক্যাশ ফোল্ডারে থাকে না—তাই ক্যাশ ক্লিয়ার করলেও কিছু মুছবে না।\n" +
+                                    "২. আনইনস্টল করার সময় \"Keep app data\" টিক দিলে সব ডাউনলোড করা সূরা ও তথ্য পুনরায় ইনস্টলের পর অটোমেটিক ফিরে আসবে।\n" +
+                                    "৩. অতিরিক্ত সুরক্ষার জন্য নিচে আপনার ফোনের যেকোনো ফোল্ডার নির্বাচন করে রাখুন—অ্যাপ সম্পূর্ণ মুছে ফেললেও আপনার ব্যাকআপ সেই ফোল্ডারেই সুরক্ষিত থাকবে।",
+                                fontFamily = banglaFont,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Surface(
+                            color = extraColors.playingCardBg,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = "ব্যাকআপ ফোল্ডার: $backupFolderLabel",
+                                    fontFamily = banglaFont,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = extraColors.accent
+                                )
+                                Text(
+                                    text = "সর্বশেষ সিঙ্ক: $lastSyncLabel",
+                                    fontFamily = banglaFont,
+                                    fontSize = 11.sp,
+                                    color = extraColors.subText
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { selectBackupFolderLauncher.launch(null) },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("ফোল্ডার নির্বাচন", fontFamily = banglaFont, fontSize = 12.sp, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onSyncAutoBackupNow()
+                                    lastSyncLabel = DataSafetyManager.getLastBackupLabel(context)
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("এখনই সিঙ্ক", fontFamily = banglaFont, fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { restoreFolderLauncher.launch(null) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Text("ফোল্ডার থেকে সব ডাটা ফিরিয়ে আনুন", fontFamily = banglaFont, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            item {
                 SectionCard(title = "শানে নুযূল ও নাযিলের প্রেক্ষাপট (অফলাইন)") {
                     Text(
                         text = "অ্যাপ ইনস্টলের সাথে সরাসরি আসে না। নিচের বিশ্বস্ত সোর্স থেকে ডাউনলোড করলে প্রতিটি সূরার ব্যানারে ক্লিক করে অফলাইনে পড়া যাবে। যে সূরার তথ্য উৎসে নেই সেগুলো খালি থাকে।",
@@ -379,7 +482,18 @@ fun SettingsScreen(
                                         tint = extraColors.accent,
                                         modifier = Modifier.padding(horizontal = 4.dp)
                                     )
-                                    IconButton(onClick = { onDeleteNuzulEdition(edition.slug) }) {
+                                    IconButton(
+                                        onClick = {
+                                            pendingDelete = PendingDeleteRequest(
+                                                title = "শানে নুযূল মুছে ফেলবেন?",
+                                                itemLabel = edition.titleBn,
+                                                impactSummary = "ডাউনলোড করা ${QuranText.bnNum(count)}টি সূরার শানে নুযূল অফলাইন ফাইল মুছে যাবে। পরে আবার ডাউনলোড করতে হবে।",
+                                                tier = DeleteTier.MEDIUM,
+                                                confirmButtonLabel = "মুছে ফেলুন",
+                                                onConfirm = { onDeleteNuzulEdition(edition.slug) }
+                                            )
+                                        }
+                                    ) {
                                         Icon(Icons.Filled.Delete, contentDescription = "মুছুন", tint = extraColors.subText)
                                     }
                                 } else {
@@ -662,6 +776,14 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingDelete = null }
+        )
     }
 
     if (updateState !is AppUpdateState.Idle) {

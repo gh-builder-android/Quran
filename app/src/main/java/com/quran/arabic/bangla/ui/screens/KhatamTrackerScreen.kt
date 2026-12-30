@@ -32,6 +32,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -40,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import kotlin.math.ceil
 
@@ -54,6 +59,7 @@ fun KhatamTrackerScreen(
     onReset: () -> Unit
 ) {
     val extraColors = LocalQuranColors.current
+    var pendingReset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<PendingDeleteRequest?>(null) }
     val totalQuranAyahs = 6236
     val remaining = (totalQuranAyahs - preferences.khatamTotalAyahsRead).coerceAtLeast(0)
     val dailyTarget = ceil(totalQuranAyahs.toFloat() / preferences.khatamGoalDays.coerceAtLeast(1)).toInt()
@@ -196,12 +202,32 @@ fun KhatamTrackerScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedButton(onClick = onReset, modifier = Modifier.heightIn(min = 48.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                pendingReset = PendingDeleteRequest(
+                                    title = "খতম অগ্রগতি রিসেট করবেন?",
+                                    itemLabel = "খতম হিসাব (${fmt(preferences.khatamTotalAyahsRead)} আয়াত · ${fmt(preferences.khatamStreakDays)} দিন স্ট্রিক)",
+                                    impactSummary = "আপনার মোট পড়া আয়াতের সংখ্যা ও দৈনিক স্ট্রিক শূন্য থেকে নতুন করে শুরু হবে।",
+                                    tier = DeleteTier.MEDIUM,
+                                    confirmButtonLabel = "রিসেট করুন",
+                                    onConfirm = onReset
+                                )
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
                             Text("খতম হিসাব পুনরায় শুরু করুন", fontFamily = banglaFont)
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingReset?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingReset = null }
+        )
     }
 }

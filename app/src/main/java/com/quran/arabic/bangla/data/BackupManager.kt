@@ -6,6 +6,8 @@ import com.quran.arabic.bangla.alarm.AlarmSoundType
 import com.quran.arabic.bangla.alarm.QuranReminder
 import com.quran.arabic.bangla.alarm.ReminderScheduler
 import com.quran.arabic.bangla.alarm.ReminderStore
+import com.quran.arabic.bangla.notifications.InboxNotification
+import com.quran.arabic.bangla.notifications.NotificationStoreHolder
 import com.quran.arabic.bangla.widget.WidgetConfigStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -95,6 +97,12 @@ object BackupManager {
             put("reminders", remArr)
 
             put("widget", widgetConfig.toJson())
+
+            val notifArr = JSONArray()
+            NotificationStoreHolder.get(context).items.value.take(100).forEach { n ->
+                notifArr.put(n.toJson())
+            }
+            put("notifications", notifArr)
         }
 
         val stream = context.contentResolver.openOutputStream(uri)
@@ -208,6 +216,14 @@ object BackupManager {
 
         root.optJSONObject("widget")?.let { w ->
             WidgetConfigStore(context).saveFromJson(w)
+        }
+
+        root.optJSONArray("notifications")?.let { arr ->
+            val store = NotificationStoreHolder.get(context)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                store.add(InboxNotification.fromJson(obj))
+            }
         }
 
         "ব্যাকআপ সফলভাবে রিস্টোর হয়েছে"

@@ -33,7 +33,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +49,9 @@ import com.quran.arabic.bangla.data.PrayerTimesCalculator
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.Surah
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import java.util.Calendar
 
@@ -92,6 +98,7 @@ fun RamadanScreen(
         PrayerTimesCalculator.formatMinuteOfDay(m, preferences.use24HourTime, preferences.useBanglaDigits)
     }
     val completedDays = preferences.ramadanFastedDays.size
+    var pendingDelete by remember { mutableStateOf<PendingDeleteRequest?>(null) }
 
     val verifiedAyahs = remember(surahs) {
         RAMADAN_QURAN_REFS.mapNotNull { (sId, aNum) ->
@@ -193,7 +200,19 @@ fun RamadanScreen(
                                 )
                             }
                             if (completedDays > 0) {
-                                OutlinedButton(onClick = onResetChecklist, modifier = Modifier.heightIn(min = 48.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        pendingDelete = PendingDeleteRequest(
+                                            title = "রোজার চেকলিস্ট রিসেট",
+                                            itemLabel = "৩০ দিনের রোজার হিসাব (${fmt(completedDays)} দিন)",
+                                            impactSummary = "সংরক্ষিত সব রোজার টিকচিহ্ন মুছে আবার ০ থেকে শুরু হবে।",
+                                            tier = DeleteTier.MEDIUM,
+                                            confirmButtonLabel = "রিসেট নিশ্চিত করুন",
+                                            onConfirm = onResetChecklist
+                                        )
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
                                     Text("রিসেট", fontFamily = banglaFont, fontSize = 12.sp)
                                 }
                             }
@@ -283,5 +302,13 @@ fun RamadanScreen(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingDelete = null }
+        )
     }
 }

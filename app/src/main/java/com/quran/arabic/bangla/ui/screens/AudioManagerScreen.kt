@@ -70,6 +70,9 @@ import com.quran.arabic.bangla.data.QuranConstants
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.Surah
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 
 @Composable
@@ -101,6 +104,7 @@ fun AudioManagerScreen(
 ) {
     val extraColors = LocalQuranColors.current
     var activeTrack by remember { mutableStateOf(AudioTrack.ARABIC) }
+    var pendingDelete by remember { mutableStateOf<PendingDeleteRequest?>(null) }
 
     LaunchedEffect(activeTrack) {
         if (activeTrack == AudioTrack.BANGLA) {
@@ -289,7 +293,18 @@ fun AudioManagerScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         TextButton(
-                                            onClick = { onDeleteReciterAudio(preferences.reciterId) },
+                                            onClick = {
+                                                val reciterName = QuranConstants.VERIFIED_RECITERS
+                                                    .firstOrNull { it.id == preferences.reciterId }?.nameBn ?: "এই ক্বারী"
+                                                pendingDelete = PendingDeleteRequest(
+                                                    title = "ক্বারীর সব অডিও মুছবেন?",
+                                                    itemLabel = "$reciterName-এর সব অফলাইন অডিও",
+                                                    impactSummary = "মোট ${QuranText.formatBytes(currentReciterBytes)} জায়গা খালি হবে। পুনরায় অফলাইনে শুনতে আবার ইন্টারনেট থেকে ডাউনলোড করতে হবে।",
+                                                    tier = DeleteTier.HIGH,
+                                                    confirmButtonLabel = "সব মুছে ফেলুন",
+                                                    onConfirm = { onDeleteReciterAudio(preferences.reciterId) }
+                                                )
+                                            },
                                             modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
                                             Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
@@ -376,7 +391,21 @@ fun AudioManagerScreen(
                                         Text("সম্পূর্ণ কুরআন", fontFamily = banglaFont, maxLines = 1)
                                     }
                                     OutlinedButton(
-                                        onClick = { onDeleteAll(activeTrack) },
+                                        onClick = {
+                                            val trackLabel = if (activeTrack == AudioTrack.ARABIC) {
+                                                "সকল আরবি তেলাওয়াত অডিও"
+                                            } else {
+                                                "সকল বাংলা অনুবাদ অডিও"
+                                            }
+                                            pendingDelete = PendingDeleteRequest(
+                                                title = "সব ডাউনলোড করা অডিও মুছবেন?",
+                                                itemLabel = trackLabel,
+                                                impactSummary = "সম্পন্ন থাকা ${QuranText.bnNum(completedSurahsTotal)}টি সূরাসহ এই বিভাগের সকল অফলাইন অডিও স্থায়ীভাবে মুছে যাবে।",
+                                                tier = DeleteTier.HIGH,
+                                                confirmButtonLabel = "সব অডিও মুছুন",
+                                                onConfirm = { onDeleteAll(activeTrack) }
+                                            )
+                                        },
                                         modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
                                         Icon(Icons.Filled.Delete, contentDescription = "সব মুছুন")
@@ -483,7 +512,19 @@ fun AudioManagerScreen(
                                     tint = extraColors.accent,
                                     modifier = Modifier.padding(horizontal = 2.dp)
                                 )
-                                IconButton(onClick = { onDeleteSurah(activeTrack, surah.id) }) {
+                                IconButton(
+                                    onClick = {
+                                        val trackLabel = if (activeTrack == AudioTrack.ARABIC) "আরবি অডিও" else "বাংলা অডিও"
+                                        pendingDelete = PendingDeleteRequest(
+                                            title = "সূরার অডিও মুছবেন?",
+                                            itemLabel = "সূরা ${surah.bn} ($trackLabel)",
+                                            impactSummary = "এই সূরার অফলাইন অডিও ফাইল মুছে ফেলা হবে। পরে আবার ইন্টারনেট থেকে ডাউনলোড করতে পারবেন।",
+                                            tier = DeleteTier.MEDIUM,
+                                            confirmButtonLabel = "হ্যাঁ, মুছুন",
+                                            onConfirm = { onDeleteSurah(activeTrack, surah.id) }
+                                        )
+                                    }
+                                ) {
                                     Icon(Icons.Filled.Delete, contentDescription = "মুছে ফেলুন", tint = extraColors.subText)
                                 }
                             } else {
@@ -499,5 +540,13 @@ fun AudioManagerScreen(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingDelete = null }
+        )
     }
 }

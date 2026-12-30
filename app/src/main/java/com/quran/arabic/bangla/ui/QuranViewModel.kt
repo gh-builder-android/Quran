@@ -16,6 +16,7 @@ import com.quran.arabic.bangla.data.AudioTrack
 import com.quran.arabic.bangla.data.BackupManager
 import com.quran.arabic.bangla.data.BanglaAudioCatalog
 import com.quran.arabic.bangla.data.BanglaSurahAudioEntry
+import com.quran.arabic.bangla.data.DataSafetyManager
 import com.quran.arabic.bangla.data.DownloadEngine
 import com.quran.arabic.bangla.data.DownloadState
 import com.quran.arabic.bangla.data.HomeRow
@@ -291,9 +292,14 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     fun completeSetup() = prefsStore.setSetupCompleted(true)
     fun reopenSetup() = prefsStore.setSetupCompleted(false)
     fun saveLastRead(surah: Int, ayah: Int) = prefsStore.saveLastRead(surah, ayah)
-    fun toggleBookmark(surah: Int, ayah: Int) = prefsStore.toggleBookmark(surah, ayah)
-    fun saveBookmarkMeta(surah: Int, ayah: Int, category: String, note: String) =
+    fun toggleBookmark(surah: Int, ayah: Int) {
+        prefsStore.toggleBookmark(surah, ayah)
+        triggerAutoBackupSync()
+    }
+    fun saveBookmarkMeta(surah: Int, ayah: Int, category: String, note: String) {
         prefsStore.saveBookmarkMeta(surah, ayah, category, note)
+        triggerAutoBackupSync()
+    }
 
     fun setThemeMode(mode: AppThemeMode) = prefsStore.setThemeMode(mode)
     fun setArabicFont(font: ArabicFontOption) = prefsStore.setArabicFont(font)
@@ -316,14 +322,35 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         PrayerWidgetProvider.refreshAll(getApplication())
     }
     fun setAutoPlayBanglaAfterArabic(enabled: Boolean) = prefsStore.setAutoPlayBanglaAfterArabic(enabled)
-    fun clearReadingHistory() = prefsStore.clearReadingHistory()
-    fun setKhatamGoalDays(days: Int) = prefsStore.setKhatamGoalDays(days)
-    fun logKhatamAyahs(delta: Int) = prefsStore.logKhatamAyahs(delta)
-    fun resetKhatam() = prefsStore.resetKhatam()
+    fun clearReadingHistory() {
+        prefsStore.clearReadingHistory()
+        triggerAutoBackupSync()
+    }
+    fun setKhatamGoalDays(days: Int) {
+        prefsStore.setKhatamGoalDays(days)
+        triggerAutoBackupSync()
+    }
+    fun logKhatamAyahs(delta: Int) {
+        prefsStore.logKhatamAyahs(delta)
+        triggerAutoBackupSync()
+    }
+    fun resetKhatam() {
+        prefsStore.resetKhatam()
+        triggerAutoBackupSync()
+    }
     fun incrementTasbih() = prefsStore.incrementTasbih()
-    fun resetTasbihCount() = prefsStore.resetTasbihCount()
-    fun setTasbihDhikr(index: Int, custom: String) = prefsStore.setTasbihDhikr(index, custom)
-    fun setTasbihTarget(target: Int) = prefsStore.setTasbihTarget(target)
+    fun resetTasbihCount() {
+        prefsStore.resetTasbihCount()
+        triggerAutoBackupSync()
+    }
+    fun setTasbihDhikr(index: Int, custom: String) {
+        prefsStore.setTasbihDhikr(index, custom)
+        triggerAutoBackupSync()
+    }
+    fun setTasbihTarget(target: Int) {
+        prefsStore.setTasbihTarget(target)
+        triggerAutoBackupSync()
+    }
     fun setPrayerLocation(cityId: String, label: String, lat: Double, lon: Double) {
         prefsStore.setPrayerLocation(cityId, label, lat, lon)
         DailyAyahWidgetProvider.refreshAll(getApplication())
@@ -344,24 +371,44 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     }
     // ---- Notifications, Alerts, Ramadan, Daily Amal & UX Toggles ----
     fun markAllNotificationsRead() = notificationStore.markAllRead()
-    fun deleteNotification(id: String) = notificationStore.deleteById(id)
-    fun clearAllNotifications() = notificationStore.clearAll()
+    fun deleteNotification(id: String) {
+        notificationStore.deleteById(id)
+        triggerAutoBackupSync()
+    }
+    fun clearAllNotifications() {
+        notificationStore.clearAll()
+        triggerAutoBackupSync()
+    }
 
     fun togglePrayerAlert(alertId: String) {
         prefsStore.togglePrayerAlert(alertId)
         PrayerAlertScheduler.scheduleNext(getApplication())
+        triggerAutoBackupSync()
     }
 
     fun setDailyAyahNotificationEnabled(enabled: Boolean) {
         prefsStore.setDailyAyahNotificationEnabled(enabled)
         BackgroundWorkScheduler.syncDailyAyahWorker(getApplication(), enabled)
+        triggerAutoBackupSync()
     }
 
-    fun toggleRamadanDay(day: Int) = prefsStore.toggleRamadanDay(day)
-    fun resetRamadanDays() = prefsStore.resetRamadanDays()
+    fun toggleRamadanDay(day: Int) {
+        prefsStore.toggleRamadanDay(day)
+        triggerAutoBackupSync()
+    }
+    fun resetRamadanDays() {
+        prefsStore.resetRamadanDays()
+        triggerAutoBackupSync()
+    }
 
-    fun toggleDailyAmal(id: String) = prefsStore.toggleDailyAmal(id)
-    fun resetDailyAmal() = prefsStore.resetDailyAmal()
+    fun toggleDailyAmal(id: String) {
+        prefsStore.toggleDailyAmal(id)
+        triggerAutoBackupSync()
+    }
+    fun resetDailyAmal() {
+        prefsStore.resetDailyAmal()
+        triggerAutoBackupSync()
+    }
 
     fun setContinuousSurahPlaylist(enabled: Boolean) = prefsStore.setContinuousSurahPlaylist(enabled)
     fun setSwipeToChangeSurah(enabled: Boolean) = prefsStore.setSwipeToChangeSurah(enabled)
@@ -415,9 +462,56 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess {
                     DailyAyahWidgetProvider.refreshAll(app)
                     PrayerWidgetProvider.refreshAll(app)
+                    DataSafetyManager.syncSilentlyIfConfigured(app, prefsStore)
                     _toastEvents.trySend(it)
                 }
                 .onFailure { _toastEvents.trySend("রিস্টোর ব্যর্থ: ${it.message ?: ""}") }
+        }
+    }
+
+    fun selectAutoBackupFolder(treeUri: android.net.Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            DataSafetyManager.saveBackupFolder(app, treeUri)
+                .onSuccess { folderName ->
+                    DataSafetyManager.syncBackupToFolder(app, prefsStore)
+                        .onSuccess {
+                            _toastEvents.trySend("অটো-ব্যাকআপ চালু হয়েছে: $folderName")
+                        }
+                        .onFailure {
+                            _toastEvents.trySend("ফোল্ডার সেভ হয়েছে, কিন্তু সিঙ্ক হয়নি: ${it.message ?: ""}")
+                        }
+                }
+                .onFailure { _toastEvents.trySend("ফোল্ডার নির্বাচন ব্যর্থ: ${it.message ?: ""}") }
+        }
+    }
+
+    fun syncAutoBackupNow() {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            DataSafetyManager.syncBackupToFolder(app, prefsStore)
+                .onSuccess { _toastEvents.trySend("ব্যাকআপ ফোল্ডারে সফলভাবে সিঙ্ক হয়েছে") }
+                .onFailure { _toastEvents.trySend(it.message ?: "সিঙ্ক ব্যর্থ হয়েছে") }
+        }
+    }
+
+    fun restoreFromAutoBackupFolder(treeUri: android.net.Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            DataSafetyManager.restoreFromFolder(app, treeUri, prefsStore)
+                .onSuccess {
+                    DailyAyahWidgetProvider.refreshAll(app)
+                    PrayerWidgetProvider.refreshAll(app)
+                    _toastEvents.trySend("ফোল্ডার থেকে সব ডাটা রিস্টোর হয়েছে!")
+                }
+                .onFailure { _toastEvents.trySend(it.message ?: "ফোল্ডার থেকে রিস্টোর ব্যর্থ") }
+        }
+    }
+
+    private fun triggerAutoBackupSync() {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            DataSafetyManager.syncSilentlyIfConfigured(app, prefsStore)
         }
     }
     fun setArabicFontSize(size: Int) = prefsStore.setArabicFontSize(size)
@@ -1055,12 +1149,14 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         reminderStore.save(reminder)
         ReminderScheduler.schedule(app, reminder)
+        triggerAutoBackupSync()
     }
 
     fun deleteReminder(id: Int) {
         val app = getApplication<Application>()
         ReminderScheduler.cancel(app, id)
         reminderStore.delete(id)
+        triggerAutoBackupSync()
     }
 
     fun downloadAlarmAyah(surahId: Int, ayahNum: Int) {

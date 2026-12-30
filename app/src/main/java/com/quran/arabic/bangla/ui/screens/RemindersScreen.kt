@@ -82,6 +82,9 @@ import com.quran.arabic.bangla.alarm.ReminderScheduler
 import com.quran.arabic.bangla.audio.QuranPlayer
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.Surah
+import com.quran.arabic.bangla.ui.components.DeleteTier
+import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
+import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import java.util.Locale
 
@@ -104,6 +107,7 @@ fun RemindersScreen(
     val context = LocalContext.current
     val extraColors = LocalQuranColors.current
     var editingReminder by remember { mutableStateOf<QuranReminder?>(null) }
+    var pendingDelete by remember { mutableStateOf<PendingDeleteRequest?>(null) }
     val canExact = remember { ReminderScheduler.canScheduleExact(context) }
     val nextUpcoming = remember(reminders) { ReminderScheduler.getNextUpcomingReminder(reminders) }
 
@@ -459,7 +463,21 @@ fun RemindersScreen(
                                     IconButton(onClick = { editingReminder = reminder }) {
                                         Icon(Icons.Filled.Edit, contentDescription = "সম্পাদনা", tint = extraColors.accent)
                                     }
-                                    IconButton(onClick = { onDeleteReminder(reminder.id) }) {
+                                    IconButton(
+                                        onClick = {
+                                            val timeStr = QuranReminder.formatTimeDisplay(
+                                                reminder.hour, reminder.minute, use24HourTime, useBanglaDigits, includePeriodBn = true
+                                            )
+                                            pendingDelete = PendingDeleteRequest(
+                                                title = "রিমাইন্ডার অ্যালার্ম মুছবেন?",
+                                                itemLabel = "${reminder.label} ($timeStr)",
+                                                impactSummary = "এই নির্ধারিত অ্যালার্মটি বন্ধ ও স্থায়ীভাবে মুছে যাবে।",
+                                                tier = DeleteTier.MEDIUM,
+                                                confirmButtonLabel = "অ্যালার্ম মুছুন",
+                                                onConfirm = { onDeleteReminder(reminder.id) }
+                                            )
+                                        }
+                                    ) {
                                         Icon(Icons.Filled.Delete, contentDescription = "মুছুন", tint = extraColors.subText)
                                     }
                                 }
@@ -469,6 +487,14 @@ fun RemindersScreen(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { req ->
+        MultiStepDeleteDialog(
+            request = req,
+            banglaFont = banglaFont,
+            onDismiss = { pendingDelete = null }
+        )
     }
 
     editingReminder?.let { initial ->
