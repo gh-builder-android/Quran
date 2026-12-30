@@ -434,6 +434,9 @@ private fun QuranApp(
                         )
                         if (target != null && target in allowed) {
                             navController.navigate(target) { launchSingleTop = true }
+                            if (target == ROUTE_SETTINGS) {
+                                viewModel.checkForUpdates()
+                            }
                             onOpenRouteConsumed()
                         }
                     }
