@@ -1,4 +1,4 @@
-# Quran (com.quran.arabic.bangla)
+# Quran (com.quran.arabic.bangla.app)
 
 বিজ্ঞাপনহীন, ফ্রি আরবি-বাংলা কুরআন অ্যাপ। Android 7+
 
