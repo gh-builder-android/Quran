@@ -7,6 +7,9 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import com.quran.arabic.bangla.R
 import com.quran.arabic.bangla.data.AudioTrack
 import com.quran.arabic.bangla.data.PlaybackState
@@ -22,21 +25,40 @@ import java.net.URL
 import java.util.Locale
 
 /**
- * Plays Quran audio:
+ * Process-wide singleton holder so QuranPlayer stays alive when the app moves to the background
+ * and stays synchronized between QuranAudioService and Jetpack Compose UI.
+ */
+object QuranPlayerHolder {
+    @Volatile
+    private var instance: QuranPlayer? = null
+
+    fun get(context: Context): QuranPlayer {
+        return instance ?: synchronized(this) {
+            instance ?: QuranPlayer(context.applicationContext).also { instance = it }
+        }
+    }
+}
+
+/**
+ * Plays Quran audio with background playback support via QuranAudioService:
  * - Ayah-by-ayah Arabic recitations from EveryAyah (6 verified reciters)
  * - Full-surah Bangla translation audio from Internet Archive (Al-Afasy + Bangla translation)
+ * Supports single-ayah mode, continuous auto-advance, pause/resume, seek, speed, repeat, and wake lock.
  */
-class QuranPlayer(
-    context: Context,
-    private val onToast: (String) -> Unit
-) : AudioManager.OnAudioFocusChangeListener {
+class QuranPlayer(context: Context) : AudioManager.OnAudioFocusChangeListener {
 
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequest? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var isPrepared: Boolean = false
 
     private var currentSurah: Int = 0
+    private var currentSurahNameBn: String = ""
     private var currentAyah: Int = 0
     private var lastAyah: Int = 0
     private var activeReciterId: String = QuranConstants.DEFAULT_RECITER_ID
@@ -44,35 +66,65 @@ class QuranPlayer(
     private var currentRepeatCount: Int = 1
     private var activeSpeed: Float = 1.0f
     private var isBanglaSurahMode: Boolean = false
+    private var isSingleAyahMode: Boolean = false
     private var sleepAfterSurah: Boolean = false
     private var currentSleepSeconds: Int = 0
 
+    var toastListener: ((String) -> Unit)? = null
+
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    val surahDisplayName: String
+        get() = currentSurahNameBn
 
     private val audioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
+    private val progressUpdater = object : Runnable {
+        override fun run() {
+            val mp = mediaPlayer
+            if (mp != null && isPrepared) {
+                try {
+                    val pos = mp.currentPosition.coerceAtLeast(0)
+                    val dur = mp.duration.coerceAtLeast(0)
+                    val cur = _state.value
+                    if (cur.isPlaying) {
+                        _state.value = cur.copy(positionMs = pos, durationMs = dur)
+                    }
+                } catch (_: IllegalStateException) {
+                }
+            }
+            if (mediaPlayer != null && !_state.value.isPaused) {
+                mainHandler.postDelayed(this, 500L)
+            }
+        }
+    }
+
     fun isActive(): Boolean = mediaPlayer != null
 
     fun playArabicAyah(
         surah: Int,
+        surahNameBn: String,
         ayah: Int,
         count: Int,
         reciterId: String,
         repeatTarget: Int,
         speed: Float,
+        singleAyahOnly: Boolean,
         stopAtEndOfSurah: Boolean
     ) {
         currentSurah = surah
+        currentSurahNameBn = surahNameBn
         currentAyah = ayah
         lastAyah = count
         activeReciterId = reciterId
         activeRepeatTarget = repeatTarget
         currentRepeatCount = 1
         activeSpeed = speed
+        isSingleAyahMode = singleAyahOnly
         sleepAfterSurah = stopAtEndOfSurah
         isBanglaSurahMode = false
         startArabicPhase()
@@ -80,16 +132,20 @@ class QuranPlayer(
 
     fun playBanglaSurah(
         surah: Int,
+        surahNameBn: String,
         remoteUrl: String,
         speed: Float
     ) {
         currentSurah = surah
+        currentSurahNameBn = surahNameBn
         currentAyah = 0
         lastAyah = 0
         activeSpeed = speed
         isBanglaSurahMode = true
+        isSingleAyahMode = false
         releasePlayer()
         requestAudioFocus()
+        acquireWakeLock()
 
         val local = banglaSurahFile(appContext, surah)
         val source = if (local.exists() && local.length() > 1000) local.absolutePath else remoteUrl
@@ -97,8 +153,18 @@ class QuranPlayer(
         val player = MediaPlayer().apply {
             setAudioAttributes(audioAttributes)
             setOnPreparedListener { mp ->
+                isPrepared = true
                 applySpeed(mp, activeSpeed)
                 mp.start()
+                val dur = try { mp.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
+                _state.value = _state.value.copy(
+                    isPlaying = true,
+                    isPaused = false,
+                    durationMs = dur,
+                    positionMs = 0
+                )
+                startProgressPolling()
+                QuranAudioService.sync(appContext)
             }
             setOnCompletionListener {
                 stop()
@@ -115,25 +181,84 @@ class QuranPlayer(
             player.prepareAsync()
             _state.value = PlaybackState(
                 isPlaying = true,
+                isPaused = false,
                 surah = surah,
                 ayah = 0,
                 isBanglaSurahAudio = true,
+                isSingleAyah = false,
                 sleepRemainingSeconds = currentSleepSeconds
             )
+            QuranAudioService.sync(appContext)
         } catch (_: IOException) {
             stop("বাংলা অডিও চালানো যায়নি।")
+        }
+    }
+
+    fun togglePauseResume() {
+        val mp = mediaPlayer ?: return
+        if (!isPrepared) return
+        try {
+            if (mp.isPlaying) {
+                mp.pause()
+                stopProgressPolling()
+                releaseWakeLock()
+                _state.value = _state.value.copy(isPaused = true)
+            } else {
+                requestAudioFocus()
+                acquireWakeLock()
+                mp.start()
+                _state.value = _state.value.copy(isPaused = false)
+                startProgressPolling()
+            }
+            QuranAudioService.sync(appContext)
+        } catch (_: IllegalStateException) {
+        }
+    }
+
+    fun seekTo(positionMs: Int) {
+        val mp = mediaPlayer ?: return
+        if (!isPrepared) return
+        try {
+            val safe = positionMs.coerceIn(0, mp.duration.coerceAtLeast(0))
+            mp.seekTo(safe)
+            _state.value = _state.value.copy(positionMs = safe)
+        } catch (_: IllegalStateException) {
+        }
+    }
+
+    fun playPrevAyah() {
+        if (isBanglaSurahMode || mediaPlayer == null) return
+        if (currentAyah > 1) {
+            currentAyah--
+            currentRepeatCount = 1
+            startArabicPhase()
+        }
+    }
+
+    fun playNextAyah() {
+        if (isBanglaSurahMode || mediaPlayer == null) return
+        if (currentAyah < lastAyah) {
+            currentAyah++
+            currentRepeatCount = 1
+            startArabicPhase()
         }
     }
 
     fun updateRuntimeSettings(
         repeatTarget: Int,
         speed: Float,
+        singleAyahOnly: Boolean,
         stopAtEndOfSurah: Boolean
     ) {
         activeRepeatTarget = repeatTarget
         activeSpeed = speed
+        isSingleAyahMode = singleAyahOnly
         sleepAfterSurah = stopAtEndOfSurah
-        mediaPlayer?.let { applySpeed(it, speed) }
+        if (_state.value.isPlaying && !isBanglaSurahMode) {
+            _state.value = _state.value.copy(isSingleAyah = singleAyahOnly)
+        }
+        val mp = mediaPlayer
+        if (mp != null && isPrepared) applySpeed(mp, speed)
     }
 
     fun updateSleepRemaining(seconds: Int) {
@@ -147,6 +272,7 @@ class QuranPlayer(
     private fun startArabicPhase() {
         releasePlayer()
         requestAudioFocus()
+        acquireWakeLock()
 
         val local = arabicFile(appContext, activeReciterId, currentSurah, currentAyah)
         val source = when {
@@ -160,8 +286,18 @@ class QuranPlayer(
         val player = MediaPlayer().apply {
             setAudioAttributes(audioAttributes)
             setOnPreparedListener { mp ->
+                isPrepared = true
                 applySpeed(mp, activeSpeed)
                 mp.start()
+                val dur = try { mp.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
+                _state.value = _state.value.copy(
+                    isPlaying = true,
+                    isPaused = false,
+                    durationMs = dur,
+                    positionMs = 0
+                )
+                startProgressPolling()
+                QuranAudioService.sync(appContext)
             }
             setOnCompletionListener { advanceAfterAyah() }
             setOnErrorListener { _, _, _ ->
@@ -176,12 +312,15 @@ class QuranPlayer(
             player.prepareAsync()
             _state.value = PlaybackState(
                 isPlaying = true,
+                isPaused = false,
                 surah = currentSurah,
                 ayah = currentAyah,
                 isBanglaSurahAudio = false,
+                isSingleAyah = isSingleAyahMode,
                 currentRepeat = currentRepeatCount,
                 sleepRemainingSeconds = currentSleepSeconds
             )
+            QuranAudioService.sync(appContext)
         } catch (_: IOException) {
             stop(appContext.getString(R.string.audio_error_generic))
         }
@@ -198,13 +337,17 @@ class QuranPlayer(
             return
         }
         currentRepeatCount = 1
+        if (isSingleAyahMode) {
+            stop()
+            return
+        }
         if (currentAyah < lastAyah) {
             currentAyah++
             startArabicPhase()
         } else {
             stop()
             if (sleepAfterSurah) {
-                onToast("সূরা শেষে অডিও বন্ধ করা হয়েছে।")
+                notifyToast("সূরা শেষে অডিও বন্ধ করা হয়েছে।")
             }
         }
     }
@@ -219,14 +362,27 @@ class QuranPlayer(
     }
 
     fun stop(errorMessage: String? = null) {
+        stopProgressPolling()
         releasePlayer()
         abandonAudioFocus()
+        releaseWakeLock()
         currentSleepSeconds = 0
         _state.value = PlaybackState()
-        if (errorMessage != null) onToast(errorMessage)
+        QuranAudioService.stopService(appContext)
+        if (errorMessage != null) notifyToast(errorMessage)
+    }
+
+    private fun startProgressPolling() {
+        mainHandler.removeCallbacks(progressUpdater)
+        mainHandler.post(progressUpdater)
+    }
+
+    private fun stopProgressPolling() {
+        mainHandler.removeCallbacks(progressUpdater)
     }
 
     private fun releasePlayer() {
+        isPrepared = false
         mediaPlayer?.let {
             try {
                 it.reset()
@@ -235,6 +391,24 @@ class QuranPlayer(
             it.release()
         }
         mediaPlayer = null
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val wl = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Quran::AudioWakeLock")
+        wl.setReferenceCounted(false)
+        wl.acquire(4 * 60 * 60 * 1000L) // safety cap: 4 hours max
+        wakeLock = wl
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let {
+            try {
+                if (it.isHeld) it.release()
+            } catch (_: Exception) {
+            }
+        }
+        wakeLock = null
     }
 
     private fun requestAudioFocus() {
@@ -261,8 +435,19 @@ class QuranPlayer(
         }
     }
 
+    private fun notifyToast(message: String) {
+        mainHandler.post { toastListener?.invoke(message) }
+    }
+
     override fun onAudioFocusChange(focusChange: Int) {
-        if (focusChange < 0 && mediaPlayer != null) stop()
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> if (mediaPlayer != null) stop()
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (mediaPlayer != null && isPrepared && !_state.value.isPaused) {
+                    togglePauseResume()
+                }
+            }
+        }
     }
 
     companion object {

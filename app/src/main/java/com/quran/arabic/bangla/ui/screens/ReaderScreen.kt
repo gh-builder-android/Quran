@@ -8,9 +8,15 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +33,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,11 +49,8 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -96,9 +98,13 @@ import com.quran.arabic.bangla.data.SleepTimerOption
 import com.quran.arabic.bangla.data.Surah
 import com.quran.arabic.bangla.data.TafsirDisplayMode
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.NuzulSectionResult
 import com.quran.arabic.bangla.ui.components.BookmarkNoteDialog
 import com.quran.arabic.bangla.ui.components.JumpAyahDialog
+import com.quran.arabic.bangla.ui.components.MiniAudioBar
 import com.quran.arabic.bangla.ui.components.QuickAppearanceSheet
+import com.quran.arabic.bangla.ui.components.ShaneNuzulSheet
+import com.quran.arabic.bangla.ui.components.SurahBannerCard
 import com.quran.arabic.bangla.ui.components.TafsirBottomSheet
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import kotlinx.coroutines.launch
@@ -110,13 +116,19 @@ fun ReaderScreen(
     initialAyah: Int,
     preferences: UserPreferences,
     playbackState: PlaybackState,
+    isBanglaAudioDownloaded: Boolean,
     arabicFont: FontFamily,
     banglaFont: FontFamily,
     fetchTafsir: suspend (slug: String, surahId: Int, ayahNum: Int) -> String?,
+    loadLocalShaneNuzul: suspend () -> List<NuzulSectionResult>,
     onBack: () -> Unit,
     onOpenSurah: (surahId: Int, ayah: Int) -> Unit,
-    onPlayAyah: (surahId: Int, ayahNum: Int) -> Unit,
+    onPlayAyah: (surahId: Int, ayahNum: Int, singleOnlyOverride: Boolean?) -> Unit,
+    onPlayBanglaSurah: (surahId: Int) -> Unit,
+    onTogglePause: () -> Unit,
+    onSeek: (Int) -> Unit,
     onStopPlayback: () -> Unit,
+    onToggleSingleAyah: () -> Unit,
     onCycleRepeat: () -> Unit,
     onCycleSpeed: () -> Unit,
     onSleepTimerChange: (SleepTimerOption) -> Unit,
@@ -143,11 +155,15 @@ fun ReaderScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
     var showAppearanceSheet by remember { mutableStateOf(false) }
+    var showShaneNuzulSheet by remember { mutableStateOf(false) }
     var editingBookmarkAyah by remember { mutableStateOf<Ayah?>(null) }
     var tafsirAyah by remember { mutableStateOf<Ayah?>(null) }
 
-    val isPlayingThisSurah =
+    val isPlayingArabicThisSurah =
         playbackState.isPlaying && !playbackState.isBanglaSurahAudio && playbackState.surah == surah.id
+    val isPlayingBanglaThisSurah =
+        playbackState.isPlaying && playbackState.isBanglaSurahAudio && playbackState.surah == surah.id
+    val showMiniBar = isPlayingArabicThisSurah || isPlayingBanglaThisSurah
 
     val currentAyah by remember(surah.id, surah.count) {
         derivedStateOf {
@@ -158,9 +174,9 @@ fun ReaderScreen(
         }
     }
 
-    DisposableEffect(isPlayingThisSurah, preferences.keepScreenOn) {
+    DisposableEffect(showMiniBar, preferences.keepScreenOn) {
         val window = context.findActivity()?.window
-        if (isPlayingThisSurah || preferences.keepScreenOn) {
+        if (showMiniBar || preferences.keepScreenOn) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -176,9 +192,10 @@ fun ReaderScreen(
         if (!listState.isScrollInProgress) onSaveLastRead(surah.id, currentAyah)
     }
 
+    // Smooth animated auto-scroll when playback advances from one ayah to the next
     LaunchedEffect(playbackState.isPlaying, playbackState.surah, playbackState.ayah, playbackState.isBanglaSurahAudio) {
-        if (isPlayingThisSurah && playbackState.ayah in 1..surah.count) {
-            listState.scrollToItem(playbackState.ayah)
+        if (isPlayingArabicThisSurah && playbackState.ayah in 1..surah.count) {
+            listState.animateScrollToItem(index = playbackState.ayah)
             onSaveLastRead(surah.id, playbackState.ayah)
         }
     }
@@ -252,14 +269,14 @@ fun ReaderScreen(
 
                     IconButton(
                         onClick = {
-                            if (isPlayingThisSurah) onStopPlayback()
-                            else onPlayAyah(surah.id, currentAyah)
+                            if (showMiniBar) onStopPlayback()
+                            else onPlayAyah(surah.id, currentAyah, false)
                         },
                         modifier = Modifier.testTag("reader_play_button")
                     ) {
                         Icon(
-                            imageVector = if (isPlayingThisSurah) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(if (isPlayingThisSurah) R.string.stop_label else R.string.play_label),
+                            imageVector = if (showMiniBar) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                            contentDescription = stringResource(if (showMiniBar) R.string.stop_label else R.string.play_label),
                             tint = extraColors.headerAccent
                         )
                     }
@@ -272,6 +289,21 @@ fun ReaderScreen(
                             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options), tint = extraColors.headerFg)
                         }
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("শানে নুযূল ও প্রেক্ষাপট") },
+                                onClick = {
+                                    showMenu = false
+                                    showShaneNuzulSheet = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isPlayingBanglaThisSurah) "বাংলা অডিও বন্ধ করুন" else "বাংলা অনুবাদ অডিও শুনুন") },
+                                onClick = {
+                                    showMenu = false
+                                    if (isPlayingBanglaThisSurah) onStopPlayback()
+                                    else onPlayBanglaSurah(surah.id)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_jump_ayah)) },
                                 onClick = {
@@ -303,8 +335,8 @@ fun ReaderScreen(
                 contentPadding = PaddingValues(
                     start = 10.dp,
                     end = 10.dp,
-                    top = 6.dp,
-                    bottom = if (isPlayingThisSurah) 112.dp else 16.dp
+                    top = 10.dp,
+                    bottom = if (showMiniBar) 144.dp else 18.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
@@ -318,27 +350,28 @@ fun ReaderScreen(
                 item(key = "header_${surah.id}") {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = surah.ar,
-                            color = extraColors.arabicAccent,
-                            fontSize = 36.sp,
-                            fontFamily = arabicFont,
-                            textAlign = TextAlign.Center
+                        SurahBannerCard(
+                            surah = surah,
+                            arabicFont = arabicFont,
+                            banglaFont = banglaFont,
+                            isPlayingArabic = isPlayingArabicThisSurah,
+                            isPlayingBangla = isPlayingBanglaThisSurah,
+                            isBanglaDownloaded = isBanglaAudioDownloaded,
+                            onBannerClick = { showShaneNuzulSheet = true },
+                            onPlayArabic = {
+                                if (isPlayingArabicThisSurah) onStopPlayback()
+                                else onPlayAyah(surah.id, currentAyah, false)
+                            },
+                            onPlayBangla = {
+                                if (isPlayingBanglaThisSurah) onStopPlayback()
+                                else onPlayBanglaSurah(surah.id)
+                            }
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "${surah.bn} · ${surah.meaning} · ${QuranText.bnNum(surah.count)} ${stringResource(R.string.ayah_unit)}",
-                            color = extraColors.subText,
-                            fontFamily = banglaFont,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
+
                         if (surah.id != 1 && surah.id != 9) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
                                     text = bismillah,
@@ -350,13 +383,14 @@ fun ReaderScreen(
                                     style = TextStyle(textDirection = TextDirection.Rtl)
                                 )
                             }
+                            Spacer(modifier = Modifier.height(4.dp))
                         }
                     }
                 }
 
                 items(items = surah.ayahs, key = { it.num }) { ayah ->
                     val key = QuranText.bookmarkKey(ayah.surah, ayah.num)
-                    val isPlayingThisAyah = isPlayingThisSurah && playbackState.ayah == ayah.num
+                    val isPlayingThisAyah = isPlayingArabicThisSurah && playbackState.ayah == ayah.num
                     val isBookmarked = key in preferences.bookmarks
                     val meta = preferences.bookmarkMeta[key]
 
@@ -364,13 +398,14 @@ fun ReaderScreen(
                         ayah = ayah,
                         preferences = preferences,
                         isPlaying = isPlayingThisAyah,
+                        isPaused = isPlayingThisAyah && playbackState.isPaused,
                         isBookmarked = isBookmarked,
                         bookmarkMeta = meta,
                         arabicFont = arabicFont,
                         banglaFont = banglaFont,
                         onPlay = {
                             if (isPlayingThisAyah) onStopPlayback()
-                            else onPlayAyah(surah.id, ayah.num)
+                            else onPlayAyah(surah.id, ayah.num, null)
                         },
                         onTafsir = { tafsirAyah = ayah },
                         onBookmarkClick = {
@@ -428,9 +463,9 @@ fun ReaderScreen(
         }
 
         AnimatedVisibility(
-            visible = isPlayingThisSurah,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it }),
+            visible = showMiniBar,
+            enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(280)),
+            exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(220)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -438,14 +473,22 @@ fun ReaderScreen(
         ) {
             MiniAudioBar(
                 surahName = surah.bn,
-                ayahNum = playbackState.ayah,
+                playbackState = playbackState,
                 repeatCount = preferences.repeatCount,
                 playbackSpeed = preferences.playbackSpeed,
+                singleAyahMode = preferences.singleAyahMode,
                 sleepTimer = preferences.sleepTimer,
-                sleepRemainingSeconds = playbackState.sleepRemainingSeconds,
-                onPrev = { if (playbackState.ayah > 1) onPlayAyah(surah.id, playbackState.ayah - 1) },
+                banglaFont = banglaFont,
+                onTogglePause = onTogglePause,
+                onSeek = onSeek,
+                onPrev = {
+                    if (playbackState.ayah > 1) onPlayAyah(surah.id, playbackState.ayah - 1, null)
+                },
                 onStop = onStopPlayback,
-                onNext = { if (playbackState.ayah < surah.count) onPlayAyah(surah.id, playbackState.ayah + 1) },
+                onNext = {
+                    if (playbackState.ayah < surah.count) onPlayAyah(surah.id, playbackState.ayah + 1, null)
+                },
+                onToggleSingleAyah = onToggleSingleAyah,
                 onCycleRepeat = onCycleRepeat,
                 onCycleSpeed = onCycleSpeed,
                 onCycleSleep = {
@@ -456,6 +499,17 @@ fun ReaderScreen(
                 }
             )
         }
+    }
+
+    if (showShaneNuzulSheet) {
+        ShaneNuzulSheet(
+            surah = surah,
+            arabicFont = arabicFont,
+            banglaFont = banglaFont,
+            loadLocalShaneNuzul = loadLocalShaneNuzul,
+            onOpenSettings = onOpenSettings,
+            onDismiss = { showShaneNuzulSheet = false }
+        )
     }
 
     tafsirAyah?.let { ayah ->
@@ -477,7 +531,7 @@ fun ReaderScreen(
             onJump = { target ->
                 showJumpDialog = false
                 scope.launch {
-                    listState.scrollToItem(target)
+                    listState.animateScrollToItem(target)
                     onSaveLastRead(surah.id, target)
                 }
             },
@@ -522,86 +576,11 @@ fun ReaderScreen(
 }
 
 @Composable
-private fun MiniAudioBar(
-    surahName: String,
-    ayahNum: Int,
-    repeatCount: Int,
-    playbackSpeed: Float,
-    sleepTimer: SleepTimerOption,
-    sleepRemainingSeconds: Int,
-    onPrev: () -> Unit,
-    onStop: () -> Unit,
-    onNext: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onCycleSpeed: () -> Unit,
-    onCycleSleep: () -> Unit
-) {
-    val extraColors = LocalQuranColors.current
-    Surface(
-        color = extraColors.headerBg,
-        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-        tonalElevation = 6.dp,
-        modifier = Modifier
-            .widthIn(max = 720.dp)
-            .fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "সূরা $surahName · আয়াত ${QuranText.bnNum(ayahNum)}",
-                        color = extraColors.headerFg,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text("আরবি তেলাওয়াত", color = extraColors.headerAccent, fontSize = 11.sp)
-                }
-                IconButton(onClick = onPrev) { Icon(Icons.Filled.SkipPrevious, contentDescription = "আগের আয়াত", tint = extraColors.headerFg) }
-                IconButton(onClick = onStop) { Icon(Icons.Filled.Stop, contentDescription = "থামান", tint = extraColors.headerAccent, modifier = Modifier.size(30.dp)) }
-                IconButton(onClick = onNext) { Icon(Icons.Filled.SkipNext, contentDescription = "পরের আয়াত", tint = extraColors.headerFg) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                MiniControlPill(label = "রিপিট: ${QuranText.repeatLabel(repeatCount)}", onClick = onCycleRepeat)
-                MiniControlPill(label = QuranText.speedLabel(playbackSpeed), onClick = onCycleSpeed)
-                val sleepLabel = when {
-                    sleepRemainingSeconds > 0 -> "${QuranText.bnNum((sleepRemainingSeconds + 59) / 60)} মি."
-                    sleepTimer == SleepTimerOption.END_OF_SURAH -> "সূরা শেষে"
-                    else -> "টাইমার"
-                }
-                MiniControlPill(label = sleepLabel, showTimerIcon = true, onClick = onCycleSleep)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniControlPill(label: String, showTimerIcon: Boolean = false, onClick: () -> Unit) {
-    val extraColors = LocalQuranColors.current
-    Surface(
-        color = Color(0x2BFFFFFF),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .heightIn(min = 34.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
-            if (showTimerIcon) {
-                Icon(Icons.Filled.Timer, contentDescription = null, tint = extraColors.headerFg, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            Text(text = label, color = extraColors.headerFg, fontSize = 11.sp, maxLines = 1)
-        }
-    }
-}
-
-@Composable
 private fun AyahCard(
     ayah: Ayah,
     preferences: UserPreferences,
     isPlaying: Boolean,
+    isPaused: Boolean,
     isBookmarked: Boolean,
     bookmarkMeta: BookmarkMeta?,
     arabicFont: FontFamily,
@@ -614,34 +593,59 @@ private fun AyahCard(
     onShare: () -> Unit
 ) {
     val extraColors = LocalQuranColors.current
-    val cardColor = if (isPlaying) extraColors.playingCardBg else MaterialTheme.colorScheme.surface
     val accent = extraColors.accent
 
+    // Smooth animated highlight transition when playback advances from one ayah to the next
+    val animatedCardColor by animateColorAsState(
+        targetValue = if (isPlaying) extraColors.playingCardBg else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "ayahCardColor"
+    )
+    val animatedBorderColor by animateColorAsState(
+        targetValue = if (isPlaying) accent.copy(alpha = 0.7f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "ayahBorderColor"
+    )
+
     Surface(
-        color = cardColor,
+        color = animatedCardColor,
         shape = RoundedCornerShape(16.dp),
+        tonalElevation = if (isPlaying) 3.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .border(
+                width = if (isPlaying) 1.5.dp else 0.dp,
+                color = animatedBorderColor,
+                shape = RoundedCornerShape(16.dp)
+            )
             .testTag("ayah_card_${ayah.surah}_${ayah.num}")
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "${QuranText.bnNum(ayah.surah)}:${QuranText.bnNum(ayah.num)}",
-                    color = extraColors.subText,
+                    color = if (isPlaying) accent else extraColors.subText,
+                    fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f)
                 )
-                if (isPlaying) {
-                    Surface(color = extraColors.badgeBg, shape = RoundedCornerShape(6.dp)) {
+                AnimatedVisibility(
+                    visible = isPlaying,
+                    enter = fadeIn(tween(250)),
+                    exit = fadeOut(tween(250))
+                ) {
+                    Surface(color = accent, shape = RoundedCornerShape(6.dp)) {
                         Text(
-                            text = "তেলাওয়াত চলছে",
-                            color = extraColors.badgeText,
+                            text = if (isPaused) "বিরতি" else "তেলাওয়াত চলছে",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontFamily = banglaFont,
                             fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
-                } else if (isBookmarked && bookmarkMeta != null && bookmarkMeta.category != "সাধারণ") {
+                }
+                if (!isPlaying && isBookmarked && bookmarkMeta != null && bookmarkMeta.category != "সাধারণ") {
                     Surface(color = extraColors.badgeBg, shape = RoundedCornerShape(6.dp)) {
                         Text(
                             text = bookmarkMeta.category,

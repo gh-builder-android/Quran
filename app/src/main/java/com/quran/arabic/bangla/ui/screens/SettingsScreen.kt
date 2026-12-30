@@ -1,5 +1,8 @@
 package com.quran.arabic.bangla.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,13 +31,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -46,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -60,6 +71,7 @@ import com.quran.arabic.bangla.data.ArabicFontOption
 import com.quran.arabic.bangla.data.QuranConstants
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.SleepTimerOption
+import com.quran.arabic.bangla.data.TafsirDownloadState
 import com.quran.arabic.bangla.data.UserPreferences
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import com.quran.arabic.bangla.ui.theme.paletteFor
@@ -72,6 +84,8 @@ fun SettingsScreen(
     preferences: UserPreferences,
     totalAudioBytes: Long,
     totalTafsirBytes: Long,
+    tafsirDownloadState: TafsirDownloadState,
+    tafsirDownloadedCounts: Map<String, Int>,
     banglaFont: FontFamily,
     showBackButton: Boolean = false,
     onBack: () -> Unit = {},
@@ -86,12 +100,37 @@ fun SettingsScreen(
     onRepeatChange: (Int) -> Unit,
     onSpeedChange: (Float) -> Unit,
     onSleepTimerChange: (SleepTimerOption) -> Unit,
+    onDownloadNuzulEdition: (String) -> Unit,
+    onCancelNuzulDownload: () -> Unit,
+    onDeleteNuzulEdition: (String) -> Unit,
     onOpenSetupGuide: () -> Unit,
     onOpenAudioManager: () -> Unit,
-    onOpenSources: () -> Unit
+    onOpenSources: () -> Unit,
+    onToast: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val extraColors = LocalQuranColors.current
     val currentArabicFont = rememberArabicFontFamily(preferences.arabicFont)
+
+    fun sendFeedbackEmail() {
+        val versionName = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
+        } catch (_: Exception) {
+            "1.0"
+        }
+        val subject = Uri.encode("Quran App — বাগ রিপোর্ট / ফিডব্যাক")
+        val body = Uri.encode(
+            "আসসালামু আলাইকুম,\n\nআপনার মতামত বা সমস্যার বিবরণ লিখুন:\n\n\n" +
+                "---\nঅ্যাপ ভার্সন: $versionName\nডিভাইস: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE}"
+        )
+        val uri = Uri.parse("mailto:${QuranConstants.SUPPORT_EMAIL}?subject=$subject&body=$body")
+        try {
+            val intent = Intent(Intent.ACTION_SENDTO, uri)
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            onToast("ইমেইল অ্যাপ পাওয়া যায়নি: ${QuranConstants.SUPPORT_EMAIL}")
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -159,17 +198,113 @@ fun SettingsScreen(
                     SettingsNavCard(
                         icon = Icons.Filled.MenuBook,
                         title = "অডিও ও স্টোরেজ ম্যানেজার",
-                        subtitle = "অডিও: ${QuranText.formatBytes(totalAudioBytes)} · তাফসীর: ${QuranText.formatBytes(totalTafsirBytes)}",
+                        subtitle = "অডিও: ${QuranText.formatBytes(totalAudioBytes)} · তাফসীর/নুযূল: ${QuranText.formatBytes(totalTafsirBytes)}",
                         onClick = onOpenAudioManager,
                         testTag = "open_audio_manager_card"
                     )
                     SettingsNavCard(
                         icon = Icons.Filled.Info,
                         title = "তথ্যসূত্র, লাইসেন্স ও লিংক",
-                        subtitle = "সকল যাচাইকৃত সোর্সের বিবরণ ও সরাসরি লিংক",
+                        subtitle = "কুরআন, অনুবাদ, তাফসীর, শানে নুযূল, অডিও ও ফন্টের সকল যাচাইকৃত সোর্স",
                         onClick = onOpenSources,
                         testTag = "open_sources_card"
                     )
+                    SettingsNavCard(
+                        icon = Icons.Filled.BugReport,
+                        title = "বাগ রিপোর্ট ও ফিডব্যাক",
+                        subtitle = "সরাসরি ইমেইল করুন: ${QuranConstants.SUPPORT_EMAIL}",
+                        onClick = { sendFeedbackEmail() },
+                        testTag = "feedback_email_card"
+                    )
+                }
+            }
+
+            item {
+                SectionCard(title = "শানে নুযূল ও নাযিলের প্রেক্ষাপট (অফলাইন)") {
+                    Text(
+                        text = "অ্যাপ ইনস্টলের সাথে সরাসরি আসে না। নিচের বিশ্বস্ত সোর্স থেকে ডাউনলোড করলে প্রতিটি সূরার ব্যানারে ক্লিক করে অফলাইনে পড়া যাবে। যে সূরার তথ্য উৎসে নেই সেগুলো খালি থাকে।",
+                        fontFamily = banglaFont,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = extraColors.subText
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    QuranConstants.VERIFIED_NUZUL_EDITIONS.forEachIndexed { idx, edition ->
+                        val count = tafsirDownloadedCounts[edition.slug] ?: 0
+                        val isComplete = count >= 114
+                        val isDownloadingThis = tafsirDownloadState.isDownloading && tafsirDownloadState.slug == edition.slug
+                        val progress = if (tafsirDownloadState.totalSurahs > 0) {
+                            tafsirDownloadState.completedSurahs.toFloat() / tafsirDownloadState.totalSurahs.toFloat()
+                        } else 0f
+
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = edition.titleBn,
+                                        fontFamily = banglaFont,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (isComplete) {
+                                            "${edition.authorOrSource} · অফলাইনে প্রস্তুত"
+                                        } else if (count > 0) {
+                                            "${edition.authorOrSource} · ${QuranText.bnNum(count)}/১১৪"
+                                        } else {
+                                            edition.authorOrSource
+                                        },
+                                        fontFamily = banglaFont,
+                                        fontSize = 11.sp,
+                                        color = if (isComplete) extraColors.accent else extraColors.subText
+                                    )
+                                }
+                                if (isDownloadingThis) {
+                                    IconButton(onClick = onCancelNuzulDownload) {
+                                        Icon(Icons.Filled.Close, contentDescription = "বাতিল", tint = extraColors.accent)
+                                    }
+                                } else if (isComplete) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = "সম্পন্ন",
+                                        tint = extraColors.accent,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+                                    IconButton(onClick = { onDeleteNuzulEdition(edition.slug) }) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "মুছুন", tint = extraColors.subText)
+                                    }
+                                } else {
+                                    IconButton(
+                                        onClick = { onDownloadNuzulEdition(edition.slug) },
+                                        modifier = Modifier.testTag("download_nuzul_${edition.slug}")
+                                    ) {
+                                        Icon(Icons.Filled.Download, contentDescription = "ডাউনলোড", tint = extraColors.accent)
+                                    }
+                                }
+                            }
+                            if (isDownloadingThis) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "ডাউনলোড হচ্ছে: ${QuranText.bnNum(tafsirDownloadState.completedSurahs)}/১১৪ সূরা",
+                                    fontFamily = banglaFont,
+                                    fontSize = 11.sp,
+                                    color = extraColors.accent
+                                )
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                                )
+                            }
+                        }
+                        if (idx < QuranConstants.VERIFIED_NUZUL_EDITIONS.lastIndex) {
+                            HorizontalDivider(color = extraColors.divider, thickness = 0.5.dp)
+                        }
+                    }
                 }
             }
 

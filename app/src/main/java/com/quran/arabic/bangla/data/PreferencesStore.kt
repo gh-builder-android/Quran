@@ -68,6 +68,7 @@ class PreferencesStore(context: Context) {
             audioMode = AudioMode.fromId(prefs.getString("audioMode", null)),
             repeatCount = prefs.getInt("repeatCount", 1).takeIf { it in QuranConstants.REPEAT_OPTIONS } ?: 1,
             playbackSpeed = prefs.getFloat("playbackSpeed", 1.0f).takeIf { it in QuranConstants.SPEED_OPTIONS } ?: 1.0f,
+            singleAyahMode = prefs.getBoolean("singleAyahMode", false),
             sleepTimer = SleepTimerOption.fromId(prefs.getString("sleepTimer", null)),
             primaryTafsirSlug = primaryTafsir,
             secondaryTafsirSlug = secondaryTafsir,
@@ -137,6 +138,11 @@ class PreferencesStore(context: Context) {
     fun setPlaybackSpeed(speed: Float) {
         prefs.edit().putFloat("playbackSpeed", speed).apply()
         _state.value = _state.value.copy(playbackSpeed = speed)
+    }
+
+    fun setSingleAyahMode(singleOnly: Boolean) {
+        prefs.edit().putBoolean("singleAyahMode", singleOnly).apply()
+        _state.value = _state.value.copy(singleAyahMode = singleOnly)
     }
 
     fun setSleepTimer(option: SleepTimerOption) {

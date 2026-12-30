@@ -155,6 +155,15 @@ data class SourceItem(
 )
 
 @Immutable
+data class ShaneNuzulEdition(
+    val slug: String,
+    val titleBn: String,
+    val authorOrSource: String,
+    val languageLabel: String,
+    val isTafsirIntro: Boolean = false
+)
+
+@Immutable
 data class UserPreferences(
     val setupCompleted: Boolean = false,
     val themeMode: AppThemeMode = AppThemeMode.LIGHT,
@@ -170,6 +179,7 @@ data class UserPreferences(
     val audioMode: AudioMode = AudioMode.ARABIC_ONLY,
     val repeatCount: Int = 1,
     val playbackSpeed: Float = 1.0f,
+    val singleAyahMode: Boolean = false,
     val sleepTimer: SleepTimerOption = SleepTimerOption.OFF,
     val primaryTafsirSlug: String = QuranConstants.DEFAULT_PRIMARY_TAFSIR,
     val secondaryTafsirSlug: String = QuranConstants.DEFAULT_SECONDARY_TAFSIR,
@@ -181,10 +191,14 @@ data class UserPreferences(
 @Immutable
 data class PlaybackState(
     val isPlaying: Boolean = false,
+    val isPaused: Boolean = false,
     val surah: Int = 0,
     val ayah: Int = 0,
     val isBanglaSurahAudio: Boolean = false,
+    val isSingleAyah: Boolean = false,
     val currentRepeat: Int = 1,
+    val positionMs: Int = 0,
+    val durationMs: Int = 0,
     val sleepRemainingSeconds: Int = 0
 )
 
@@ -226,6 +240,35 @@ object QuranConstants {
 
     const val DEFAULT_PRIMARY_TAFSIR = "bn-tafsir-ahsanul-bayaan"
     const val DEFAULT_SECONDARY_TAFSIR = "bn-tafseer-ibn-e-kaseer"
+    const val SUPPORT_EMAIL = "muhammedomor.dev@gmail.com"
+
+    /**
+     * Verified Shaan-e-Nuzul / Surah Context offline packs (spa5k/tafsir_api via jsDelivr CDN).
+     * Downloaded strictly on user request from Settings; never fabricated if a surah has no entry.
+     */
+    val VERIFIED_NUZUL_EDITIONS: List<ShaneNuzulEdition> = listOf(
+        ShaneNuzulEdition(
+            slug = "bn-tafseer-ibn-e-kaseer",
+            titleBn = "তাফসীর ইবনে কাছীর — সূরার সূচনা ও প্রেক্ষাপট",
+            authorOrSource = "Tawheed Publication (বাংলা)",
+            languageLabel = "বাংলা",
+            isTafsirIntro = true
+        ),
+        ShaneNuzulEdition(
+            slug = "ar-asbab-al-nuzul-al-wahidi",
+            titleBn = "أسباب النزول — ইমাম আল-ওয়াহিদী (রহ.)",
+            authorOrSource = "Imam Al-Wahidi · আরবি মূল",
+            languageLabel = "আরবি",
+            isTafsirIntro = false
+        ),
+        ShaneNuzulEdition(
+            slug = "en-asbab-al-nuzul-by-al-wahidi",
+            titleBn = "Asbab Al-Nuzul — Imam Al-Wahidi",
+            authorOrSource = "Imam Al-Wahidi · ইংরেজি অনুবাদ",
+            languageLabel = "ইংরেজি",
+            isTafsirIntro = false
+        )
+    )
 
     /** Verified live endpoints on spa5k/tafsir_api via jsDelivr CDN */
     val VERIFIED_TAFSIRS: List<TafsirEdition> = listOf(
@@ -285,37 +328,42 @@ object QuranConstants {
     val VERIFIED_SOURCES: List<SourceItem> = listOf(
         SourceItem(
             title = "আরবি উসমানী টেক্সট (Uthmani Script)",
-            description = "The Noble Qur'an Encyclopedia (quranenc.com), via quran-json 3.1.2 (CC BY-SA 4.0)। উন্মুক্ত তানউইন Unicode U+08F0–U+08F2-এ ম্যাপ করা।",
+            description = "The Noble Qur'an Encyclopedia (quranenc.com), quran-json 3.1.2 (CC BY-SA 4.0) থেকে সংগৃহীত। মূল আরবি অক্ষরের কোনো পরিবর্তন করা হয়নি; উন্মুক্ত তানউইন সঠিকভাবে প্রদর্শনের জন্য Unicode U+08F0–U+08F2-এ ম্যাপ করা।",
             url = "https://quranenc.com"
         ),
         SourceItem(
-            title = "বাংলা ও ইংরেজি অনুবাদ",
-            description = "বাংলা: মুহিউদ্দীন খান (via tanzil.net) · ইংরেজি: Saheeh International (via tanzil.net)",
+            title = "বাংলা ও ইংরেজি অনুবাদ (Tanzil.net)",
+            description = "বাংলা অনুবাদ: মুহিউদ্দীন খান · ইংরেজি অনুবাদ: Saheeh International। সরাসরি Tanzil.net-এর যাচাইকৃত অনুবাদ সংগ্রহ থেকে অফলাইনে যুক্ত।",
             url = "https://tanzil.net"
         ),
         SourceItem(
-            title = "তাফসীর সংগ্রহ (বাংলা, আরবি, ইংরেজি)",
-            description = "তাফসীর আহসানুল বায়ান, ইবনে কাছীর, ড. আবু বকর জাকারিয়া, ফাতহুল মাজীদ, আল-মুখতাসার, মুয়াসসার (spa5k/tafsir_api · jsDelivr CDN)।",
+            title = "তাফসীর সংগ্রহ (spa5k/tafsir_api · jsDelivr CDN)",
+            description = "বাংলা: তাফসীর আহসানুল বায়ান (Bayaan Foundation), তাফসীর ইবনে কাছীর (Tawheed Publication), ড. আবু বকর জাকারিয়া (King Fahd Complex), ফাতহুল মাজীদ, আল-মুখতাসার। আরবি: التفسير الميسر। ইংরেজি: Tafsir Ibn Kathir (Abridged)।",
             url = "https://github.com/spa5k/tafsir_api"
         ),
         SourceItem(
-            title = "আরবি তেলাওয়াত অডিও",
-            description = "EveryAyah — আয়াত-ভিত্তিক বিশ্বস্ত তেলাওয়াত সংগ্রহ (Alafasy, Husary, Minshawy, Abdul Basit, As-Sudais)।",
+            title = "শানে নুযূল / নাযিলের প্রেক্ষাপট (Asbāb al-Nuzūl)",
+            description = "ইমাম আল-ওয়াহিদী (রহ.)-এর প্রামাণ্য 'أسباب النزول' (আরবি ও ইংরেজি, spa5k/tafsir_api) এবং বাংলায় সূরার সূচনা ও প্রেক্ষাপটের জন্য তাফসীর ইবনে কাছীরের (Tawheed Publication) ১ম অংশ। যে সূরার তথ্য উৎসে নেই সেগুলো খালি রাখা হয়—নিজে থেকে কোনো তথ্য বানানো হয়নি।",
+            url = "https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/editions.json"
+        ),
+        SourceItem(
+            title = "আরবি তেলাওয়াত অডিও (EveryAyah)",
+            description = "আয়াত-ভিত্তিক বিশ্বস্ত তেলাওয়াত: মিশারী রশিদ আল-আফাসী, মাহমুদ খলিল আল-হুসারী (মুরাত্তাল ও মুয়াল্লিম), মুহাম্মদ সিদ্দিক আল-মিনশাভী, আব্দুল বাসিত আব্দুস সামাদ এবং আব্দুর রহমান আস-সুদাইস।",
             url = "https://everyayah.com"
         ),
         SourceItem(
-            title = "বাংলা অনুবাদসহ পূর্ণ সূরা অডিও",
-            description = "Internet Archive — মিশারী রশিদ আল-আফাসী ও ইসলামিক ফাউন্ডেশন বাংলা অনুবাদ অডিও (১১৪টি সূরা)।",
+            title = "বাংলা অনুবাদসহ পূর্ণ সূরা অডিও (Internet Archive)",
+            description = "ক্বারী মিশারী রশিদ আল-আফাসীর তেলাওয়াত ও ইসলামিক ফাউন্ডেশন বাংলা অনুবাদসহ ১১৪টি সূরার পূর্ণাঙ্গ অডিও (স্ট্রিমিং ও অফলাইন ডাউনলোড)।",
             url = ARCHIVE_BANGLA_AUDIO_PAGE
         ),
         SourceItem(
-            title = "Amiri Quran ও অতিরিক্ত ফন্ট",
-            description = "Amiri Quran (Khaled Hosny), Amiri, Scheherazade New, Lateef, Noto Naskh Arabic, Harmattan ও Noto Sans Bengali (SIL OFL 1.1)।",
+            title = "আরবি ও বাংলা ফন্টসমূহ (SIL OFL 1.1)",
+            description = "Amiri Quran (Khaled Hosny), Amiri, Scheherazade New, Lateef, Noto Naskh Arabic, Harmattan (SIL International / Google Fonts) এবং বাংলা ফন্ট Noto Sans Bengali। সবগুলোই ওপেন-সোর্স SIL Open Font License 1.1-এর আওতায় ব্যবহৃত।",
             url = "https://fonts.google.com"
         ),
         SourceItem(
-            title = "প্রজেক্ট ওপেন সোর্স রিপোজিটরি",
-            description = "Quran Android App (GitHub)।",
+            title = "প্রজেক্ট ওপেন সোর্স রিপোজিটরি (GitHub)",
+            description = "Quran Android অ্যাপের পাবলিক সোর্স কোড ও আপডেট রিপোজিটরি।",
             url = GITHUB_REPO_URL
         )
     )
@@ -361,6 +409,18 @@ object QuranText {
             out[i] = if (ch in '0'..'9') ('\u09E6' + (ch - '0')) else ch
         }
         return String(out)
+    }
+
+    fun formatDuration(ms: Int): String {
+        val totalSeconds = (ms / 1000).coerceAtLeast(0)
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        val seconds = totalSeconds % 60
+        return if (hours > 0) {
+            String.format("%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format("%d:%02d", minutes, seconds)
+        }
     }
 
     fun repeatLabel(repeatCount: Int): String =

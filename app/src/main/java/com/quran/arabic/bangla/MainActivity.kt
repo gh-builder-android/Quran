@@ -1,11 +1,19 @@
 package com.quran.arabic.bangla
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +37,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,9 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -55,8 +60,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.quran.arabic.bangla.data.AudioTrack
+import com.quran.arabic.bangla.data.SleepTimerOption
 import com.quran.arabic.bangla.ui.DataLoadState
 import com.quran.arabic.bangla.ui.QuranViewModel
+import com.quran.arabic.bangla.ui.components.MiniAudioBar
 import com.quran.arabic.bangla.ui.screens.AudioManagerScreen
 import com.quran.arabic.bangla.ui.screens.BookmarksScreen
 import com.quran.arabic.bangla.ui.screens.HomeScreen
@@ -121,7 +128,6 @@ private fun QuranApp(
     viewModel: QuranViewModel = viewModel()
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val loadState by viewModel.loadState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
@@ -143,6 +149,22 @@ private fun QuranApp(
     val arabicFont = rememberArabicFontFamily(preferences.arabicFont)
     val banglaFont = rememberBanglaFontFamily()
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> /* Playback works even if notification permission is denied */ }
+
+    fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     LaunchedEffect(preferences.themeMode) {
         onStatusBarColorChanged(paletteFor(preferences.themeMode).extra.headerBg.toArgb())
     }
@@ -151,16 +173,6 @@ private fun QuranApp(
         viewModel.toastEvents.collect { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                viewModel.stopPlayback()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     QuranTheme(themeMode = preferences.themeMode) {
@@ -290,7 +302,10 @@ private fun QuranApp(
                                         showBackButton = false,
                                         onLoadBanglaCatalog = viewModel::loadBanglaCatalogIfNeeded,
                                         onReciterChange = viewModel::setReciterId,
-                                        onPlayBanglaSurah = viewModel::playBanglaSurahAudio,
+                                        onPlayBanglaSurah = { surahId ->
+                                            ensureNotificationPermission()
+                                            viewModel.playBanglaSurahAudio(surahId)
+                                        },
                                         onStopPlayback = viewModel::stopPlayback,
                                         onDownloadSurah = viewModel::downloadSurahAudio,
                                         onDownloadAll = viewModel::downloadAllQuranAudio,
@@ -325,6 +340,8 @@ private fun QuranApp(
                                         preferences = preferences,
                                         totalAudioBytes = totalAudioBytes,
                                         totalTafsirBytes = totalTafsirBytes,
+                                        tafsirDownloadState = tafsirDownloadState,
+                                        tafsirDownloadedCounts = tafsirDownloadedCounts,
                                         banglaFont = banglaFont,
                                         showBackButton = false,
                                         onThemeChange = viewModel::setThemeMode,
@@ -338,6 +355,9 @@ private fun QuranApp(
                                         onRepeatChange = viewModel::setRepeatCount,
                                         onSpeedChange = viewModel::setPlaybackSpeed,
                                         onSleepTimerChange = viewModel::setSleepTimer,
+                                        onDownloadNuzulEdition = viewModel::downloadNuzulEdition,
+                                        onCancelNuzulDownload = viewModel::cancelTafsirDownload,
+                                        onDeleteNuzulEdition = viewModel::deleteTafsirEdition,
                                         onOpenSetupGuide = viewModel::reopenSetup,
                                         onOpenAudioManager = {
                                             viewModel.refreshStorageStats()
@@ -346,7 +366,8 @@ private fun QuranApp(
                                         onOpenSources = {
                                             viewModel.loadLicenses()
                                             navController.navigate(ROUTE_SOURCES)
-                                        }
+                                        },
+                                        onToast = viewModel::emitToast
                                     )
                                 }
 
@@ -366,7 +387,10 @@ private fun QuranApp(
                                         onBack = { navController.popBackStack() },
                                         onLoadBanglaCatalog = viewModel::loadBanglaCatalogIfNeeded,
                                         onReciterChange = viewModel::setReciterId,
-                                        onPlayBanglaSurah = viewModel::playBanglaSurahAudio,
+                                        onPlayBanglaSurah = { surahId ->
+                                            ensureNotificationPermission()
+                                            viewModel.playBanglaSurahAudio(surahId)
+                                        },
                                         onStopPlayback = viewModel::stopPlayback,
                                         onDownloadSurah = viewModel::downloadSurahAudio,
                                         onDownloadAll = viewModel::downloadAllQuranAudio,
@@ -394,21 +418,32 @@ private fun QuranApp(
                                         initialAyah = initialAyah,
                                         preferences = preferences,
                                         playbackState = playbackState,
+                                        isBanglaAudioDownloaded = surah.id in banglaDownloadedSurahs,
                                         arabicFont = arabicFont,
                                         banglaFont = banglaFont,
                                         fetchTafsir = viewModel::fetchAyahTafsir,
+                                        loadLocalShaneNuzul = { viewModel.loadLocalShaneNuzul(surah.id) },
                                         onBack = {
-                                            viewModel.stopPlayback()
+                                            // Keep background playback running when navigating back
                                             navController.popBackStack()
                                         },
                                         onOpenSurah = { nextId, nextAyah ->
-                                            viewModel.stopPlayback()
                                             navController.navigate("reader/$nextId/$nextAyah") {
                                                 popUpTo(ROUTE_HOME) { inclusive = false }
                                             }
                                         },
-                                        onPlayAyah = viewModel::playAyah,
+                                        onPlayAyah = { sId, aNum, singleOnly ->
+                                            ensureNotificationPermission()
+                                            viewModel.playAyah(sId, aNum, singleOnly)
+                                        },
+                                        onPlayBanglaSurah = { sId ->
+                                            ensureNotificationPermission()
+                                            viewModel.playBanglaSurahAudio(sId)
+                                        },
+                                        onTogglePause = viewModel::togglePauseResume,
+                                        onSeek = viewModel::seekTo,
                                         onStopPlayback = viewModel::stopPlayback,
+                                        onToggleSingleAyah = viewModel::toggleSingleAyahMode,
                                         onCycleRepeat = viewModel::cycleRepeatCount,
                                         onCycleSpeed = viewModel::cyclePlaybackSpeed,
                                         onSleepTimerChange = viewModel::setSleepTimer,
@@ -442,6 +477,46 @@ private fun QuranApp(
                                     )
                                 }
                             }
+                        }
+
+                        // Persistent compact mini-player above bottom nav when audio runs in background
+                        AnimatedVisibility(
+                            visible = showBottomBar && playbackState.isPlaying,
+                            enter = slideInVertically(initialOffsetY = { it }),
+                            exit = slideOutVertically(targetOffsetY = { it })
+                        ) {
+                            val activeSurah = state.surahs.getOrNull(playbackState.surah - 1)
+                            MiniAudioBar(
+                                surahName = activeSurah?.bn ?: "",
+                                playbackState = playbackState,
+                                repeatCount = preferences.repeatCount,
+                                playbackSpeed = preferences.playbackSpeed,
+                                singleAyahMode = preferences.singleAyahMode,
+                                sleepTimer = preferences.sleepTimer,
+                                banglaFont = banglaFont,
+                                compact = true,
+                                onBannerClick = {
+                                    if (playbackState.surah in 1..114) {
+                                        val targetAyah = playbackState.ayah.coerceAtLeast(1)
+                                        navController.navigate("reader/${playbackState.surah}/$targetAyah") {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
+                                onTogglePause = viewModel::togglePauseResume,
+                                onSeek = viewModel::seekTo,
+                                onPrev = { viewModel.player.playPrevAyah() },
+                                onStop = viewModel::stopPlayback,
+                                onNext = { viewModel.player.playNextAyah() },
+                                onToggleSingleAyah = viewModel::toggleSingleAyahMode,
+                                onCycleRepeat = viewModel::cycleRepeatCount,
+                                onCycleSpeed = viewModel::cyclePlaybackSpeed,
+                                onCycleSleep = {
+                                    val entries = SleepTimerOption.entries
+                                    val next = entries[(entries.indexOf(preferences.sleepTimer) + 1) % entries.size]
+                                    viewModel.setSleepTimer(next)
+                                }
+                            )
                         }
 
                         if (showBottomBar) {

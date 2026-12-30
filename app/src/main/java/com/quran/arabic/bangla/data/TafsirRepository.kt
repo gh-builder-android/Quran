@@ -26,7 +26,7 @@ class TafsirRepository(context: Context) {
     fun countDownloadedSurahs(slug: String): Int {
         val dir = editionDir(slug)
         if (!dir.exists()) return 0
-        return dir.listFiles()?.count { it.isFile && it.name.endsWith(".json") && it.length() > 2 } ?: 0
+        return dir.listFiles()?.count { it.isFile && it.name.endsWith(".json") && it.length() >= 2 } ?: 0
     }
 
     fun calculateTotalTafsirBytes(): Long {
@@ -42,9 +42,13 @@ class TafsirRepository(context: Context) {
         }
     }
 
-    suspend fun downloadSurahTafsir(slug: String, surahId: Int): File = withContext(Dispatchers.IO) {
+    suspend fun downloadSurahTafsir(
+        slug: String,
+        surahId: Int,
+        allowNotFound: Boolean = false
+    ): File = withContext(Dispatchers.IO) {
         val target = surahFile(slug, surahId)
-        if (target.exists() && target.length() > 2) return@withContext target
+        if (target.exists() && target.length() >= 2) return@withContext target
         target.parentFile?.mkdirs()
         val part = File("${target.path}.part")
         val remoteUrl = "${QuranConstants.TAFSIR_CDN_BASE_URL}$slug/$surahId.json"
@@ -54,8 +58,13 @@ class TafsirRepository(context: Context) {
             instanceFollowRedirects = true
         }
         try {
-            if (conn.responseCode != HttpURLConnection.HTTP_OK) {
-                throw IOException("HTTP ${conn.responseCode}")
+            val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_NOT_FOUND && allowNotFound) {
+                target.writeText("[]", Charsets.UTF_8)
+                return@withContext target
+            }
+            if (code != HttpURLConnection.HTTP_OK) {
+                throw IOException("HTTP $code")
             }
             val bytes = conn.inputStream.use { it.readBytes() }
             if (bytes.size < 2) throw IOException("Empty tafsir data")
@@ -66,6 +75,45 @@ class TafsirRepository(context: Context) {
             part.delete()
             conn.disconnect()
         }
+    }
+
+    fun hasDownloadedSurah(slug: String, surahId: Int): Boolean {
+        val f = surahFile(slug, surahId)
+        return f.exists() && f.length() > 2
+    }
+
+    /**
+     * Reads cached tafsir/Shaan-e-Nuzul ONLY from local offline storage.
+     * Never triggers network download automatically.
+     */
+    suspend fun getLocalAyahText(slug: String, surahId: Int, ayahNum: Int): String? = withContext(Dispatchers.IO) {
+        val cacheKey = "$slug:$surahId"
+        val cached = synchronized(memoryCache) { memoryCache[cacheKey] }
+        val surahMap = cached ?: run {
+            val file = surahFile(slug, surahId)
+            if (!file.exists() || file.length() <= 2) return@withContext null
+            val parsed = parseSurahJson(file.readText(Charsets.UTF_8))
+            synchronized(memoryCache) { memoryCache[cacheKey] = parsed }
+            parsed
+        }
+        surahMap[ayahNum]?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Returns all cached entries for a surah (used for Asbab al-Nuzul where only
+     * certain ayahs have revelation context). Returns empty list if not downloaded.
+     */
+    suspend fun getLocalSurahEntries(slug: String, surahId: Int): List<Pair<Int, String>> = withContext(Dispatchers.IO) {
+        val cacheKey = "$slug:$surahId"
+        val cached = synchronized(memoryCache) { memoryCache[cacheKey] }
+        val surahMap = cached ?: run {
+            val file = surahFile(slug, surahId)
+            if (!file.exists() || file.length() <= 2) return@withContext emptyList()
+            val parsed = parseSurahJson(file.readText(Charsets.UTF_8))
+            synchronized(memoryCache) { memoryCache[cacheKey] = parsed }
+            parsed
+        }
+        surahMap.entries.sortedBy { it.key }.map { it.key to it.value }
     }
 
     suspend fun getAyahTafsir(slug: String, surahId: Int, ayahNum: Int): String? = withContext(Dispatchers.IO) {

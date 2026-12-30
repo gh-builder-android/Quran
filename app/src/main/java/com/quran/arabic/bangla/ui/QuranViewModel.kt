@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.quran.arabic.bangla.R
 import com.quran.arabic.bangla.audio.QuranPlayer
+import com.quran.arabic.bangla.audio.QuranPlayerHolder
 import com.quran.arabic.bangla.data.AppThemeMode
 import com.quran.arabic.bangla.data.ArabicFontOption
 import com.quran.arabic.bangla.data.AudioMode
@@ -19,6 +20,7 @@ import com.quran.arabic.bangla.data.PreferencesStore
 import com.quran.arabic.bangla.data.QuranConstants
 import com.quran.arabic.bangla.data.QuranRepository
 import com.quran.arabic.bangla.data.QuranText
+import com.quran.arabic.bangla.data.ShaneNuzulEdition
 import com.quran.arabic.bangla.data.SleepTimerOption
 import com.quran.arabic.bangla.data.Surah
 import com.quran.arabic.bangla.data.TafsirDisplayMode
@@ -45,6 +47,12 @@ sealed interface DataLoadState {
     data class Error(val message: String) : DataLoadState
 }
 
+data class NuzulSectionResult(
+    val edition: ShaneNuzulEdition,
+    val isDownloaded: Boolean,
+    val entries: List<Pair<Int, String>>
+)
+
 class QuranViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = QuranRepository(application)
     private val tafsirRepo = TafsirRepository(application)
@@ -54,8 +62,9 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     private val _toastEvents = Channel<String>(Channel.BUFFERED)
     val toastEvents = _toastEvents.receiveAsFlow()
 
-    val player = QuranPlayer(application) { message ->
-        _toastEvents.trySend(message)
+    // Singleton player so audio continues cleanly in the background via QuranAudioService
+    val player: QuranPlayer = QuranPlayerHolder.get(application).also {
+        it.toastListener = { message -> _toastEvents.trySend(message) }
     }
 
     val preferences: StateFlow<UserPreferences> = prefsStore.state
@@ -210,11 +219,28 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         refreshStorageStats()
     }
 
+    fun setSingleAyahMode(singleOnly: Boolean) {
+        prefsStore.setSingleAyahMode(singleOnly)
+        player.updateRuntimeSettings(
+            repeatTarget = preferences.value.repeatCount,
+            speed = preferences.value.playbackSpeed,
+            singleAyahOnly = singleOnly,
+            stopAtEndOfSurah = preferences.value.sleepTimer == SleepTimerOption.END_OF_SURAH
+        )
+    }
+
+    fun toggleSingleAyahMode() {
+        val next = !preferences.value.singleAyahMode
+        setSingleAyahMode(next)
+        _toastEvents.trySend(if (next) "একক আয়াত প্লে চালু" else "ধারাবাহিক প্লে চালু")
+    }
+
     fun setRepeatCount(count: Int) {
         prefsStore.setRepeatCount(count)
         player.updateRuntimeSettings(
             repeatTarget = count,
             speed = preferences.value.playbackSpeed,
+            singleAyahOnly = preferences.value.singleAyahMode,
             stopAtEndOfSurah = preferences.value.sleepTimer == SleepTimerOption.END_OF_SURAH
         )
     }
@@ -229,6 +255,7 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         player.updateRuntimeSettings(
             repeatTarget = preferences.value.repeatCount,
             speed = speed,
+            singleAyahOnly = preferences.value.singleAyahMode,
             stopAtEndOfSurah = preferences.value.sleepTimer == SleepTimerOption.END_OF_SURAH
         )
     }
@@ -243,6 +270,7 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         player.updateRuntimeSettings(
             repeatTarget = preferences.value.repeatCount,
             speed = preferences.value.playbackSpeed,
+            singleAyahOnly = preferences.value.singleAyahMode,
             stopAtEndOfSurah = option == SleepTimerOption.END_OF_SURAH
         )
         restartSleepTimer(option)
@@ -268,46 +296,64 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Audio Playback ----
-    fun playAyah(surahId: Int, ayahNum: Int) {
+    fun playAyah(surahId: Int, ayahNum: Int, singleOnlyOverride: Boolean? = null) {
         val surah = getSurah(surahId) ?: return
         val prefs = preferences.value
+        val singleMode = singleOnlyOverride ?: prefs.singleAyahMode
+        if (singleOnlyOverride != null && singleOnlyOverride != prefs.singleAyahMode) {
+            prefsStore.setSingleAyahMode(singleOnlyOverride)
+        }
         player.playArabicAyah(
             surah = surahId,
+            surahNameBn = surah.bn,
             ayah = ayahNum.coerceIn(1, surah.count),
             count = surah.count,
             reciterId = prefs.reciterId,
             repeatTarget = prefs.repeatCount,
             speed = prefs.playbackSpeed,
+            singleAyahOnly = singleMode,
             stopAtEndOfSurah = prefs.sleepTimer == SleepTimerOption.END_OF_SURAH
         )
         restartSleepTimer(prefs.sleepTimer)
     }
 
     fun playBanglaSurahAudio(surahId: Int) {
+        val surah = getSurah(surahId) ?: return
+        val app = getApplication<Application>()
         viewModelScope.launch {
-            val catalog = ensureBanglaCatalogLoaded() ?: run {
-                _toastEvents.trySend("বাংলা অডিও তালিকা লোড করা যায়নি। ইন্টারনেট সংযোগ দেখুন।")
-                return@launch
-            }
-            val entry = catalog[surahId] ?: run {
-                _toastEvents.trySend("এই সূরার বাংলা অডিও পাওয়া যায়নি।")
-                return@launch
+            // If downloaded locally, play immediately offline without waiting for catalog API
+            val localExists = QuranPlayer.isBanglaSurahDownloaded(app, surahId)
+            val remoteUrl = if (localExists) {
+                ""
+            } else {
+                val catalog = ensureBanglaCatalogLoaded() ?: run {
+                    _toastEvents.trySend("বাংলা অডিও তালিকা লোড করা যায়নি। ইন্টারনেট সংযোগ দেখুন।")
+                    return@launch
+                }
+                catalog[surahId]?.url ?: run {
+                    _toastEvents.trySend("এই সূরার বাংলা অডিও পাওয়া যায়নি।")
+                    return@launch
+                }
             }
             player.playBanglaSurah(
                 surah = surahId,
-                remoteUrl = entry.url,
+                surahNameBn = surah.bn,
+                remoteUrl = remoteUrl,
                 speed = preferences.value.playbackSpeed
             )
             restartSleepTimer(preferences.value.sleepTimer)
         }
     }
 
+    fun togglePauseResume() = player.togglePauseResume()
+    fun seekTo(positionMs: Int) = player.seekTo(positionMs)
+
     fun stopPlayback() {
         sleepTimerJob?.cancel()
         if (player.isActive()) player.stop()
     }
 
-    // ---- Tafsir ----
+    // ---- Tafsir & Shaan-e-Nuzul ----
     suspend fun fetchAyahTafsir(slug: String, surahId: Int, ayahNum: Int): String? {
         return try {
             val text = tafsirRepo.getAyahTafsir(slug, surahId, ayahNum)
@@ -318,13 +364,49 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Reads Shaan-e-Nuzul / Surah revelation context strictly from offline storage.
+     * Never downloads automatically and never fabricates missing entries.
+     */
+    suspend fun loadLocalShaneNuzul(surahId: Int): List<NuzulSectionResult> {
+        return withContext(Dispatchers.IO) {
+            QuranConstants.VERIFIED_NUZUL_EDITIONS.map { edition ->
+                val downloaded = tafsirRepo.hasDownloadedSurah(edition.slug, surahId)
+                val entries = if (!downloaded) {
+                    emptyList()
+                } else if (edition.isTafsirIntro) {
+                    val intro = tafsirRepo.getLocalAyahText(edition.slug, surahId, 1)
+                    if (intro != null) listOf(1 to intro) else emptyList()
+                } else {
+                    tafsirRepo.getLocalSurahEntries(edition.slug, surahId)
+                }
+                NuzulSectionResult(
+                    edition = edition,
+                    isDownloaded = downloaded,
+                    entries = entries
+                )
+            }
+        }
+    }
+
     fun downloadTafsirEdition(slug: String) {
+        downloadJsonCollection(slug, allowNotFound = false)
+    }
+
+    fun downloadNuzulEdition(slug: String) {
+        val isTafsirIntro = QuranConstants.VERIFIED_NUZUL_EDITIONS.firstOrNull { it.slug == slug }?.isTafsirIntro == true
+        downloadJsonCollection(slug, allowNotFound = !isTafsirIntro)
+    }
+
+    private fun downloadJsonCollection(slug: String, allowNotFound: Boolean) {
         if (_tafsirDownloadState.value.isDownloading) {
-            _toastEvents.trySend("একটি তাফসীর ডাউনলোড চলছে")
+            _toastEvents.trySend("একটি ডাউনলোড ইতিমধ্যে চলছে")
             return
         }
-        val edition = QuranConstants.VERIFIED_TAFSIRS.firstOrNull { it.slug == slug } ?: return
-        _toastEvents.trySend("${edition.nameBn} ডাউনলোড শুরু হলো")
+        val title = QuranConstants.VERIFIED_TAFSIRS.firstOrNull { it.slug == slug }?.nameBn
+            ?: QuranConstants.VERIFIED_NUZUL_EDITIONS.firstOrNull { it.slug == slug }?.titleBn
+            ?: slug
+        _toastEvents.trySend("$title ডাউনলোড শুরু হলো")
         _tafsirDownloadState.value = TafsirDownloadState(
             isDownloading = true,
             slug = slug,
@@ -336,14 +418,14 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     for (surahId in 1..114) {
                         coroutineContext.ensureActive()
-                        tafsirRepo.downloadSurahTafsir(slug, surahId)
+                        tafsirRepo.downloadSurahTafsir(slug, surahId, allowNotFound = allowNotFound)
                         _tafsirDownloadState.value = _tafsirDownloadState.value.copy(completedSurahs = surahId)
                     }
-                    "${edition.nameBn} অফলাইনে প্রস্তুত!"
+                    "$title অফলাইনে প্রস্তুত!"
                 } catch (_: CancellationException) {
-                    "তাফসীর ডাউনলোড বাতিল করা হয়েছে।"
+                    "ডাউনলোড বাতিল করা হয়েছে।"
                 } catch (_: Exception) {
-                    "তাফসীর ডাউনলোড সম্পূর্ণ হয়নি। ইন্টারনেট সংযোগ দেখুন।"
+                    "ডাউনলোড সম্পূর্ণ হয়নি। ইন্টারনেট সংযোগ দেখুন।"
                 }
             }
             _tafsirDownloadState.value = TafsirDownloadState()
@@ -360,7 +442,7 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             tafsirRepo.deleteEdition(slug)
             refreshStorageStats()
-            _toastEvents.trySend("তাফসীর ক্যাশ মুছে ফেলা হয়েছে")
+            _toastEvents.trySend("অফলাইন ক্যাশ মুছে ফেলা হয়েছে")
         }
     }
 
@@ -405,9 +487,11 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
                 if (QuranPlayer.isBanglaSurahDownloaded(app, s.id)) bnSet.add(s.id)
             }
             val tafsirMap = HashMap<String, Int>()
-            for (edition in QuranConstants.VERIFIED_TAFSIRS) {
-                val count = tafsirRepo.countDownloadedSurahs(edition.slug)
-                if (count > 0) tafsirMap[edition.slug] = count
+            val allSlugs = (QuranConstants.VERIFIED_TAFSIRS.map { it.slug } +
+                QuranConstants.VERIFIED_NUZUL_EDITIONS.map { it.slug }).distinct()
+            for (slug in allSlugs) {
+                val count = tafsirRepo.countDownloadedSurahs(slug)
+                if (count > 0) tafsirMap[slug] = count
             }
             _arabicDownloadedCounts.value = arMap
             _banglaDownloadedSurahs.value = bnSet
@@ -499,7 +583,6 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val surahs = (_loadState.value as? DataLoadState.Ready)?.surahs ?: return
-        // Starter pack: Surah Al-Fatihah (1) + Juz Amma (78..114)
         val targets = listOf(surahs[0]) + surahs.filter { it.id >= 78 }
         downloadArabicSurahList(targets, "সূরা ফাতিহা ও ৩০তম পারা (আমপারা)")
     }
@@ -636,7 +719,10 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         sleepTimerJob?.cancel()
         downloadJob?.cancel()
         tafsirDownloadJob?.cancel()
-        stopPlayback()
+        // Do NOT stop player here — background playback stays alive via QuranAudioService!
+        if (player.toastListener != null) {
+            player.toastListener = null
+        }
         super.onCleared()
     }
 }
