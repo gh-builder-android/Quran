@@ -1,0 +1,93 @@
+name: Build Quran APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Version name (1.0, 1.1 ...)"
+        required: true
+        default: "1.0"
+      first_build:
+        description: "প্রথমবার? নতুন keystore তৈরি করবে"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Unpack project
+        run: |
+          script="$(find . -name build.sh -not -path './.git/*' | head -n 1)"
+          [ -n "$script" ] || { echo "::error::build.sh পাওয়া যায়নি"; exit 1; }
+          dir="$(dirname "$script")"
+          for f in AndroidManifest.xml checksums.sha256 assets res src; do
+            [ -e "$dir/$f" ] || { echo "::error::$f নেই বা ভুল জায়গায় আছে"; exit 1; }
+          done
+          cp -r "$dir" "$RUNNER_TEMP/quran-app"
+
+      - name: Prepare signing key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          FIRST_BUILD: ${{ inputs.first_build }}
+        run: |
+          set -euo pipefail
+          if [ "${#KEYSTORE_PASSWORD}" -lt 16 ]; then
+            echo "::error::Secret KEYSTORE_PASSWORD যোগ করুন (কমপক্ষে ১৬ অক্ষর)।"; exit 1
+          fi
+          ks="$RUNNER_TEMP/release.p12"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$ks"
+            keytool -list -keystore "$ks" -storepass:env KEYSTORE_PASSWORD -alias quran >/dev/null \
+              || { echo "::error::KEYSTORE_BASE64 বা password ভুল।"; exit 1; }
+          elif [ "$FIRST_BUILD" = "true" ]; then
+            keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias quran -keyalg RSA -keysize 4096 \
+              -validity 10000 -storepass:env KEYSTORE_PASSWORD -dname "CN=Quran"
+            base64 -w0 "$ks" > "$RUNNER_TEMP/KEYSTORE_BASE64.txt"
+            echo "NEW_KEY=true" >> "$GITHUB_ENV"
+          else
+            echo "::error::KEYSTORE_BASE64 secret নেই। প্রথমবার হলে first_build টিক দিন।"; exit 1
+          fi
+
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          export KEYSTORE="$RUNNER_TEMP/release.p12"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          export PATH="$tools:$PATH"
+          jar="$ANDROID_HOME/platforms/android-35/android.jar"
+          [ -f "$jar" ] || jar="$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)/android.jar"
+          export ANDROID_JAR="$jar"
+          bash "$RUNNER_TEMP/quran-app/build.sh"
+          cp "$RUNNER_TEMP/quran-app/build/Quran.apk" "$RUNNER_TEMP/Quran-$(printf '%s' "$VERSION_NAME" | tr -cd 'A-Za-z0-9._-').apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/Quran-*.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload keystore backup (first build only)
+        if: env.NEW_KEY == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/KEYSTORE_BASE64.txt
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
