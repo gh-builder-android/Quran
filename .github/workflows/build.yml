@@ -185,11 +185,13 @@ jobs:
         run: |
           set -euo pipefail
           apk="$RUNNER_TEMP/Quran-${SAFE_VERSION}.apk"
+          latest_apk="$RUNNER_TEMP/Quran-latest.apk"
+          cp -f "$apk" "$latest_apk"
           body="${NOTES:-Quran Android App v${SAFE_VERSION} — স্বয়ংক্রিয়ভাবে নির্মিত ও স্বাক্ষরিত রিলিজ।}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$apk" --clobber
+            gh release upload "$TAG" "$apk" "$latest_apk" --clobber
           else
-            gh release create "$TAG" "$apk" \
+            gh release create "$TAG" "$apk" "$latest_apk" \
               --title "Quran v${SAFE_VERSION}" \
               --notes "$body" \
               --latest

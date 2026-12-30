@@ -143,6 +143,7 @@ fun SettingsScreen(
     updateState: AppUpdateState,
     onCheckUpdate: () -> Unit,
     onDownloadUpdate: (ReleaseInfo) -> Unit,
+    onDownloadLatest: () -> Unit = {},
     onInstallUpdate: (File) -> Unit,
     onDismissUpdateDialog: () -> Unit,
     onToast: (String) -> Unit
@@ -245,7 +246,7 @@ fun SettingsScreen(
                     SettingsNavCard(
                         icon = Icons.Filled.Notifications,
                         title = "নোটিফিকেশন প্যানেল (ইনবক্স)",
-                        subtitle = "ঘোষণা, দৈনিক আয়াত ও আপডেট নোটিশ পড়ুন বা ডিলিট করুন",
+                        subtitle = "ঘোষণা, বৃহস্পতিবারের বার্তা ও আপডেট নোটিশ পড়ুন বা ডিলিট করুন",
                         onClick = onOpenNotifications,
                         testTag = "open_notifications_card"
                     )
@@ -301,7 +302,7 @@ fun SettingsScreen(
                     SettingsNavCard(
                         icon = Icons.Filled.SystemUpdate,
                         title = "ভার্সন ও আপডেট",
-                        subtitle = "বর্তমান ভার্সন: v$currentVersionName · GitHub থেকে আপডেট চেক করুন",
+                        subtitle = "বর্তমান ভার্সন: v$currentVersionName · সরাসরি লেটেস্ট APK ডাউনলোড করুন",
                         onClick = onCheckUpdate,
                         testTag = "check_update_card"
                     )
@@ -668,6 +669,7 @@ fun SettingsScreen(
             state = updateState,
             banglaFont = banglaFont,
             onDownload = onDownloadUpdate,
+            onDownloadLatest = onDownloadLatest,
             onInstall = onInstallUpdate,
             onRetry = onCheckUpdate,
             onDismiss = onDismissUpdateDialog
@@ -680,6 +682,7 @@ private fun UpdateStatusDialog(
     state: AppUpdateState,
     banglaFont: FontFamily,
     onDownload: (ReleaseInfo) -> Unit,
+    onDownloadLatest: () -> Unit,
     onInstall: (File) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit
@@ -694,7 +697,11 @@ private fun UpdateStatusDialog(
                 text = when (state) {
                     is AppUpdateState.Checking -> "আপডেট চেক করা হচ্ছে..."
                     is AppUpdateState.UpToDate -> "আপনি সর্বশেষ ভার্সনে আছেন"
-                    is AppUpdateState.UpdateAvailable -> "নতুন ভার্সন পাওয়া গেছে (v${state.release.versionName})"
+                    is AppUpdateState.UpdateAvailable -> if (state.release.versionName.equals("latest", ignoreCase = true)) {
+                        "সর্বশেষ ভার্সন ডাউনলোড"
+                    } else {
+                        "নতুন ভার্সন পাওয়া গেছে (v${state.release.versionName})"
+                    }
                     is AppUpdateState.Downloading -> "আপডেট ডাউনলোড হচ্ছে..."
                     is AppUpdateState.ReadyToInstall -> "আপডেট ইনস্টলের জন্য প্রস্তুত"
                     is AppUpdateState.Error -> "আপডেট ত্রুটি"
@@ -737,7 +744,7 @@ private fun UpdateStatusDialog(
                                 tint = extraColors.accent
                             )
                             Text(
-                                text = "বর্তমান ভার্সন: v${state.currentVersion}\nকোনো নতুন আপডেট নেই।",
+                                text = "বর্তমান ভার্সন: v${state.currentVersion}\nচাইলে এখনই সর্বশেষ প্রকাশিত APK পুনরায় ডাউনলোড করতে পারেন।",
                                 fontFamily = banglaFont,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp
@@ -747,7 +754,11 @@ private fun UpdateStatusDialog(
 
                     is AppUpdateState.UpdateAvailable -> {
                         Text(
-                            text = "বর্তমান ভার্সন: v${state.currentVersion} → নতুন: v${state.release.versionName}",
+                            text = if (state.release.versionName.equals("latest", ignoreCase = true)) {
+                                "বর্তমান ভার্সন: v${state.currentVersion} → সরাসরি সর্বশেষ APK"
+                            } else {
+                                "বর্তমান ভার্সন: v${state.currentVersion} → নতুন: v${state.release.versionName}"
+                            },
                             fontFamily = banglaFont,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -859,14 +870,27 @@ private fun UpdateStatusDialog(
                 }
 
                 is AppUpdateState.Error -> {
-                    OutlinedButton(onClick = onRetry) {
-                        Text("পুনরায় চেষ্টা", fontFamily = banglaFont)
+                    Button(
+                        onClick = onDownloadLatest,
+                        modifier = Modifier.testTag("update_direct_download_button")
+                    ) {
+                        Text("সরাসরি ডাউনলোড", fontFamily = banglaFont)
                     }
                 }
 
                 is AppUpdateState.UpToDate -> {
-                    Button(onClick = onDismiss) {
-                        Text("ঠিক আছে", fontFamily = banglaFont)
+                    Button(
+                        onClick = {
+                            val rel = state.latestRelease
+                            if (rel != null && !rel.apkUrl.isNullOrBlank()) {
+                                onDownload(rel)
+                            } else {
+                                onDownloadLatest()
+                            }
+                        },
+                        modifier = Modifier.testTag("update_redownload_latest_button")
+                    ) {
+                        Text("লেটেস্ট APK ডাউনলোড", fontFamily = banglaFont)
                     }
                 }
 
@@ -876,10 +900,15 @@ private fun UpdateStatusDialog(
         dismissButton = {
             when (state) {
                 is AppUpdateState.Checking -> Unit
-                is AppUpdateState.UpToDate -> Unit
                 is AppUpdateState.Downloading -> {
                     TextButton(onClick = onDismiss) {
                         Text("বাতিল", fontFamily = banglaFont)
+                    }
+                }
+
+                is AppUpdateState.Error -> {
+                    TextButton(onClick = onRetry) {
+                        Text("পুনরায় চেষ্টা", fontFamily = banglaFont)
                     }
                 }
 

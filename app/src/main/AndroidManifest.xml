@@ -109,6 +109,12 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="quran_announcements" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification_quran" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
 
         <service
             android:name=".notifications.QuranMessagingService"
@@ -117,6 +123,11 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".notifications.ThursdayBannerReceiver"
+            android:enabled="true"
+            android:exported="false" />
 
         <receiver
             android:name=".notifications.PrayerAlertReceiver"

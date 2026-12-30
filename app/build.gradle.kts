@@ -59,6 +59,15 @@ android {
     }
 }
 
+val uploadedHumanityBanner = rootProject.file("public/assets/aistudio/notification-banner-islamic_c770aa92.jpg")
+val drawableHumanityBanner = file("src/main/res/drawable/banner_humanity.jpg")
+if (uploadedHumanityBanner.exists()) {
+    drawableHumanityBanner.parentFile?.mkdirs()
+    if (!drawableHumanityBanner.exists() || drawableHumanityBanner.length() != uploadedHumanityBanner.length()) {
+        uploadedHumanityBanner.copyTo(drawableHumanityBanner, overwrite = true)
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

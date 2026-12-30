@@ -33,28 +33,12 @@ class NotificationStore(context: Context) {
         val raw = prefs.getString("items", null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
-            var removedLegacy = false
-            val loaded = buildList {
+            buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val rawType = obj.optString("type", "")
-                    val rawId = obj.optString("id", "")
-                    if (rawType == "thursday_humanity" || rawId.startsWith("thursday_")) {
-                        removedLegacy = true
-                        continue
-                    }
                     add(InboxNotification.fromJson(obj))
                 }
             }.sortedByDescending { it.timestampMs }
-            if (removedLegacy) {
-                val cleanArr = JSONArray()
-                loaded.forEach { cleanArr.put(it.toJson()) }
-                prefs.edit()
-                    .putString("items", cleanArr.toString())
-                    .remove("last_thursday_week_key")
-                    .apply()
-            }
-            loaded
         } catch (_: Exception) {
             emptyList()
         }
@@ -107,5 +91,12 @@ class NotificationStore(context: Context) {
 
     fun setLastNotifiedUpdateVersion(version: String) {
         prefs.edit().putString("last_notified_update_ver", version).apply()
+    }
+
+    fun getLastThursdayWeekKey(): String =
+        prefs.getString("last_thursday_week_key", "") ?: ""
+
+    fun setLastThursdayWeekKey(key: String) {
+        prefs.edit().putString("last_thursday_week_key", key).commit()
     }
 }

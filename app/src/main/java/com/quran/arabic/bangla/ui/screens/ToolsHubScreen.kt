@@ -262,7 +262,7 @@ fun ToolsHubScreen(
                 ToolRowCard(
                     icon = Icons.Filled.Notifications,
                     title = "নোটিফিকেশন প্যানেল (ইনবক্স)",
-                    subtitle = "সকল ঘোষণা, দৈনিক আয়াত ও অ্যাপ আপডেট নোটিশ (Markdown)",
+                    subtitle = "সকল ঘোষণা, বৃহস্পতিবারের বার্তা ও অ্যাপ আপডেট নোটিশ (Markdown)",
                     banglaFont = banglaFont,
                     testTag = "tool_notifications",
                     onClick = onOpenNotifications

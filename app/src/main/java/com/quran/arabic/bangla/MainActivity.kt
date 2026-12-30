@@ -81,6 +81,7 @@ import com.quran.arabic.bangla.notifications.NotificationStoreHolder
 import com.quran.arabic.bangla.notifications.NotificationType
 import com.quran.arabic.bangla.notifications.PrayerAlertScheduler
 import com.quran.arabic.bangla.notifications.QuranMessagingService
+import com.quran.arabic.bangla.notifications.ThursdayBannerScheduler
 import com.quran.arabic.bangla.ui.screens.AudioManagerScreen
 import com.quran.arabic.bangla.ui.screens.BookmarksScreen
 import com.quran.arabic.bangla.ui.screens.DailyAmalScreen
@@ -162,7 +163,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         NotificationHelper.ensureChannels(this)
         QuranMessagingService.subscribeDefaultTopic()
-        cancelLegacyThursdayAlarm()
+        ThursdayBannerScheduler.scheduleNext(this)
+        ThursdayBannerScheduler.checkCatchUpIfThursday(this)
         BackgroundWorkScheduler.scheduleAppUpdateCheck(this)
         PrayerAlertScheduler.scheduleNext(this)
         enableEdgeToEdge()
@@ -202,26 +204,6 @@ class MainActivity : ComponentActivity() {
         consumeOpenSurahExtra(intent)
     }
 
-    private fun cancelLegacyThursdayAlarm() {
-        try {
-            val legacyIntent = Intent().setClassName(
-                this,
-                "com.quran.arabic.bangla.notifications.ThursdayBannerReceiver"
-            )
-            val legacyPi = android.app.PendingIntent.getBroadcast(
-                this,
-                8804,
-                legacyIntent,
-                android.app.PendingIntent.FLAG_NO_CREATE or android.app.PendingIntent.FLAG_IMMUTABLE
-            )
-            if (legacyPi != null) {
-                (getSystemService(ALARM_SERVICE) as android.app.AlarmManager).cancel(legacyPi)
-                legacyPi.cancel()
-            }
-        } catch (_: Exception) {
-        }
-    }
-
     private fun consumeOpenSurahExtra(intent: Intent?) {
         if (intent == null) return
 
@@ -235,7 +217,7 @@ class MainActivity : ComponentActivity() {
             ?: intent.getStringExtra("google.message_id")?.takeIf { it.isNotBlank() }
         val hasFcmPayload = !fcmTitle.isNullOrBlank() &&
             (!fcmBody.isNullOrBlank() || intent.hasExtra("google.message_id"))
-        if (hasFcmPayload && fcmTypeRaw != "thursday_humanity") {
+        if (hasFcmPayload) {
             val type = NotificationType.fromId(fcmTypeRaw)
             val openSurah = intent.getStringExtra("open_surah")?.toIntOrNull()
                 ?: intent.getIntExtra("open_surah", 0)
@@ -660,6 +642,7 @@ private fun QuranApp(
                                         updateState = updateState,
                                         onCheckUpdate = viewModel::checkForUpdates,
                                         onDownloadUpdate = viewModel::downloadUpdate,
+                                        onDownloadLatest = viewModel::downloadLatestDirectly,
                                         onInstallUpdate = viewModel::installDownloadedUpdate,
                                         onDismissUpdateDialog = viewModel::dismissUpdateDialog,
                                         onToast = viewModel::emitToast

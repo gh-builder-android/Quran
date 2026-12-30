@@ -20,22 +20,20 @@ import java.net.URL
 
 object NotificationHelper {
     const val CHANNEL_ANNOUNCEMENTS = "quran_announcements"
+    const val CHANNEL_HUMANITY = "quran_humanity"
     const val CHANNEL_UPDATES = "quran_updates"
     const val CHANNEL_PRAYER = "quran_prayer"
     const val CHANNEL_DAILY_AYAH = "quran_daily_ayah"
-    private const val LEGACY_CHANNEL_HUMANITY = "quran_humanity"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        // Remove legacy Thursday humanity channel if present from earlier app version
-        try {
-            mgr.deleteNotificationChannel(LEGACY_CHANNEL_HUMANITY)
-        } catch (_: Exception) {
-        }
         val channels = listOf(
             NotificationChannel(CHANNEL_ANNOUNCEMENTS, "ঘোষণা ও আপডেট বার্তা", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "কাস্টম ঘোষণা ও গুরুত্বপূর্ণ বার্তা"
+            },
+            NotificationChannel(CHANNEL_HUMANITY, "বৃহস্পতিবারের মানবতার বার্তা", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "প্রতি বৃহস্পতিবার মানবিক সাহায্যের স্মারক বার্তা"
             },
             NotificationChannel(CHANNEL_UPDATES, "অ্যাপ আপডেট", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "নতুন ভার্সন প্রকাশিত হলে জানানো হয়"
@@ -139,6 +137,7 @@ object NotificationHelper {
         val plainBody = stripMarkdownForTray(bodyMarkdown)
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_quran)
+            .setColor(ContextCompat.getColor(context, R.color.notification_accent))
             .setContentTitle(title)
             .setContentText(plainBody)
             .setAutoCancel(true)
@@ -164,5 +163,38 @@ object NotificationHelper {
             NotificationManagerCompat.from(context).notify(notificationId, builder.build())
         } catch (_: SecurityException) {
         }
+    }
+
+    fun showHumanityBannerNow(context: Context, weekKey: String) {
+        val store = NotificationStoreHolder.get(context)
+        if (store.getLastThursdayWeekKey() == weekKey) return
+        store.setLastThursdayWeekKey(weekKey)
+
+        val itemId = "thursday_$weekKey"
+        store.add(
+            InboxNotification(
+                id = itemId,
+                type = NotificationType.THURSDAY_HUMANITY,
+                title = HumanityConstants.TITLE,
+                bodyMarkdown = HumanityConstants.NOTIFICATION_BODY,
+                useLocalHumanityBanner = true,
+                timestampMs = System.currentTimeMillis()
+            )
+        )
+
+        val banner = try {
+            BitmapFactory.decodeResource(context.resources, R.drawable.banner_humanity)
+        } catch (_: Exception) {
+            null
+        }
+        showInboxNotification(
+            context = context,
+            channelId = CHANNEL_HUMANITY,
+            notificationId = 8804,
+            title = HumanityConstants.TITLE,
+            bodyMarkdown = HumanityConstants.NOTIFICATION_BODY,
+            bannerBitmap = banner,
+            openRoute = "donation"
+        )
     }
 }

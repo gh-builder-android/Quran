@@ -1085,14 +1085,39 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         updateJob = viewModelScope.launch {
             try {
                 val release = UpdateChecker.fetchLatestRelease()
-                if (UpdateChecker.isNewerVersion(release.versionName, currentVersionName)) {
+                if (release.versionName.equals("latest", ignoreCase = true) ||
+                    UpdateChecker.isNewerVersion(release.versionName, currentVersionName)
+                ) {
                     _updateState.value = AppUpdateState.UpdateAvailable(currentVersionName, release)
                 } else {
-                    _updateState.value = AppUpdateState.UpToDate(currentVersionName)
+                    _updateState.value = AppUpdateState.UpToDate(currentVersionName, release)
                 }
             } catch (e: Exception) {
                 _updateState.value = AppUpdateState.Error(
-                    e.message ?: "আপডেট চেক করা যায়নি। ইন্টারনেট সংযোগ দেখুন।"
+                    e.message ?: "আপডেট চেক করা যায়নি। সরাসরি ডাউনলোড বোতামে চাপ দিন।"
+                )
+            }
+        }
+    }
+
+    fun downloadLatestDirectly() {
+        if (_updateState.value is AppUpdateState.Downloading) return
+        _updateState.value = AppUpdateState.Checking
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            try {
+                val release = UpdateChecker.fetchLatestRelease()
+                downloadUpdate(release)
+            } catch (_: Exception) {
+                downloadUpdate(
+                    ReleaseInfo(
+                        versionName = "latest",
+                        tagName = "latest",
+                        releaseNotes = "",
+                        apkUrl = UpdateChecker.DIRECT_LATEST_APK_URL,
+                        apkSizeBytes = 0L,
+                        htmlUrl = "https://github.com/gh-builder-android/Quran/releases/latest"
+                    )
                 )
             }
         }
