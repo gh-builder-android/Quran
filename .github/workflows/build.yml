@@ -94,6 +94,22 @@ jobs:
         with:
           cache-read-only: false
 
+      - name: Ensure google-services.json exists
+        working-directory: ${{ steps.proj.outputs.dir }}
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            else
+              echo "::error::app/google-services.json পাওয়া যায়নি! GitHub রিপোর app/ ফোল্ডারে google-services.json আপলোড করুন অথবা Settings → Secrets → Actions-এ GOOGLE_SERVICES_JSON নামে সেভ করুন।"
+              exit 1
+            fi
+          fi
+
       - name: Build and Sign APK
         working-directory: ${{ steps.proj.outputs.dir }}
         env:
