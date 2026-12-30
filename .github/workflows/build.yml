@@ -86,9 +86,22 @@ jobs:
           sed -i -E "s/^([[:space:]]*versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1${VCODE}/" app/build.gradle.kts
           sed -i -E "s/^([[:space:]]*versionName[[:space:]]*=[[:space:]]*)\"[^\"]*\"/\1\"${SAFE_VERSION}\"/" app/build.gradle.kts
 
-          # Gradle বিল্ডের জন্য debug.keystore নিশ্চিত করা
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+          # Gradle-এর validateSigningRelease পাস করার জন্য debug.keystore নিশ্চিত করা
+          # (চূড়ান্ত APK নিচে আপনার আসল Secrets keystore দিয়েই সাইন করা হবে)
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              keytool -genkeypair \
+                -keystore debug.keystore \
+                -storepass android \
+                -keypass android \
+                -alias androiddebugkey \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 1 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
 
           chmod +x gradlew
@@ -97,7 +110,7 @@ jobs:
           raw_apk="app/build/outputs/apk/release/app-release.apk"
           [ -f "$raw_apk" ] || { echo "::error::app-release.apk তৈরি হয়নি"; exit 1; }
 
-          # আগের keystore (Secrets) দিয়ে রিলিজ APK সাইন করা
+          # আগের keystore (Secrets) দিয়ে রিলিজ APK পুনরায় সাইন করা
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           apksigner="$tools/apksigner"
           zipalign="$tools/zipalign"
@@ -116,7 +129,7 @@ jobs:
             --out "$signed_apk" \
             "$aligned_apk"
 
-          "$apksigner" verify --verbose "$signed_apk"
+          "$apksigner" verify --verbose --print-certs "$signed_apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
