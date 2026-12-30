@@ -1,0 +1,642 @@
+package com.quran.arabic.bangla.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.quran.arabic.bangla.R
+import com.quran.arabic.bangla.audio.QuranPlayer
+import com.quran.arabic.bangla.data.AppThemeMode
+import com.quran.arabic.bangla.data.ArabicFontOption
+import com.quran.arabic.bangla.data.AudioMode
+import com.quran.arabic.bangla.data.AudioTrack
+import com.quran.arabic.bangla.data.BanglaAudioCatalog
+import com.quran.arabic.bangla.data.BanglaSurahAudioEntry
+import com.quran.arabic.bangla.data.DownloadState
+import com.quran.arabic.bangla.data.HomeRow
+import com.quran.arabic.bangla.data.HomeTab
+import com.quran.arabic.bangla.data.PlaybackState
+import com.quran.arabic.bangla.data.PreferencesStore
+import com.quran.arabic.bangla.data.QuranConstants
+import com.quran.arabic.bangla.data.QuranRepository
+import com.quran.arabic.bangla.data.QuranText
+import com.quran.arabic.bangla.data.SleepTimerOption
+import com.quran.arabic.bangla.data.Surah
+import com.quran.arabic.bangla.data.TafsirDisplayMode
+import com.quran.arabic.bangla.data.TafsirDownloadState
+import com.quran.arabic.bangla.data.TafsirRepository
+import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.data.toHomeRow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface DataLoadState {
+    data object Loading : DataLoadState
+    data class Ready(val surahs: List<Surah>) : DataLoadState
+    data class Error(val message: String) : DataLoadState
+}
+
+class QuranViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = QuranRepository(application)
+    private val tafsirRepo = TafsirRepository(application)
+    private val banglaCatalogRepo = BanglaAudioCatalog(application)
+    private val prefsStore = PreferencesStore(application)
+
+    private val _toastEvents = Channel<String>(Channel.BUFFERED)
+    val toastEvents = _toastEvents.receiveAsFlow()
+
+    val player = QuranPlayer(application) { message ->
+        _toastEvents.trySend(message)
+    }
+
+    val preferences: StateFlow<UserPreferences> = prefsStore.state
+    val playbackState: StateFlow<PlaybackState> = player.state
+
+    private val _loadState = MutableStateFlow<DataLoadState>(DataLoadState.Loading)
+    val loadState: StateFlow<DataLoadState> = _loadState.asStateFlow()
+
+    private val _selectedTab = MutableStateFlow(HomeTab.SURAH)
+    val selectedTab: StateFlow<HomeTab> = _selectedTab.asStateFlow()
+
+    private val _bookmarkFilter = MutableStateFlow("সব")
+    val bookmarkFilter: StateFlow<String> = _bookmarkFilter.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _searchResults = MutableStateFlow<List<HomeRow>>(emptyList())
+    val searchResults: StateFlow<List<HomeRow>> = _searchResults.asStateFlow()
+
+    private val _licensesText = MutableStateFlow<String?>(null)
+    val licensesText: StateFlow<String?> = _licensesText.asStateFlow()
+
+    private val _downloadState = MutableStateFlow(DownloadState())
+    val downloadState: StateFlow<DownloadState> = _downloadState.asStateFlow()
+
+    private val _tafsirDownloadState = MutableStateFlow(TafsirDownloadState())
+    val tafsirDownloadState: StateFlow<TafsirDownloadState> = _tafsirDownloadState.asStateFlow()
+
+    private val _arabicDownloadedCounts = MutableStateFlow<Map<Int, Int>>(emptyMap())
+    val arabicDownloadedCounts: StateFlow<Map<Int, Int>> = _arabicDownloadedCounts.asStateFlow()
+
+    private val _banglaDownloadedSurahs = MutableStateFlow<Set<Int>>(emptySet())
+    val banglaDownloadedSurahs: StateFlow<Set<Int>> = _banglaDownloadedSurahs.asStateFlow()
+
+    private val _banglaCatalog = MutableStateFlow<Map<Int, BanglaSurahAudioEntry>>(emptyMap())
+    val banglaCatalog: StateFlow<Map<Int, BanglaSurahAudioEntry>> = _banglaCatalog.asStateFlow()
+
+    private val _banglaCatalogLoading = MutableStateFlow(false)
+    val banglaCatalogLoading: StateFlow<Boolean> = _banglaCatalogLoading.asStateFlow()
+
+    private val _tafsirDownloadedCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val tafsirDownloadedCounts: StateFlow<Map<String, Int>> = _tafsirDownloadedCounts.asStateFlow()
+
+    private val _totalAudioBytes = MutableStateFlow(0L)
+    val totalAudioBytes: StateFlow<Long> = _totalAudioBytes.asStateFlow()
+
+    private val _totalTafsirBytes = MutableStateFlow(0L)
+    val totalTafsirBytes: StateFlow<Long> = _totalTafsirBytes.asStateFlow()
+
+    private var searchJob: Job? = null
+    private var downloadJob: Job? = null
+    private var tafsirDownloadJob: Job? = null
+    private var sleepTimerJob: Job? = null
+
+    init {
+        loadData()
+    }
+
+    private fun loadData() {
+        viewModelScope.launch {
+            try {
+                val surahs = repository.loadSurahs()
+                _loadState.value = DataLoadState.Ready(surahs)
+                refreshStorageStats()
+            } catch (e: Exception) {
+                val msg = "ডাটা লোড হয়নি: ${e.message ?: ""}"
+                _loadState.value = DataLoadState.Error(msg)
+                _toastEvents.trySend(msg)
+            }
+        }
+    }
+
+    fun selectTab(tab: HomeTab) { _selectedTab.value = tab }
+    fun selectBookmarkFilter(category: String) { _bookmarkFilter.value = category }
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        val surahs = (_loadState.value as? DataLoadState.Ready)?.surahs ?: return
+        if (trimmed.isEmpty()) {
+            _searchResults.value = emptyList()
+            return
+        }
+        searchJob = viewModelScope.launch {
+            _searchResults.value = repository.search(surahs, trimmed)
+        }
+    }
+
+    fun buildHomeRows(surahs: List<Surah>, tab: HomeTab): List<HomeRow> = when (tab) {
+        HomeTab.SURAH -> surahs.map { it.toHomeRow() }
+        HomeTab.JUZ -> QuranConstants.JUZ.mapIndexed { index, (surahId, ayahNum) ->
+            val surah = surahs[surahId - 1]
+            HomeRow(
+                key = "juz_${index + 1}",
+                badge = QuranText.bnNum(index + 1),
+                title = "পারা ${QuranText.bnNum(index + 1)}",
+                subtitle = "শুরু: সূরা ${surah.bn}, আয়াত ${QuranText.bnNum(ayahNum)}",
+                surah = surahId,
+                ayah = ayahNum
+            )
+        }
+    }
+
+    fun buildBookmarkRows(surahs: List<Surah>, prefs: UserPreferences, filter: String): List<HomeRow> {
+        val rows = ArrayList<HomeRow>()
+        for (surah in surahs) {
+            for (ayah in surah.ayahs) {
+                val key = QuranText.bookmarkKey(ayah.surah, ayah.num)
+                if (key in prefs.bookmarks) {
+                    val meta = prefs.bookmarkMeta[key]
+                    val cat = meta?.category ?: "সাধারণ"
+                    if (filter == "সব" || filter == cat) {
+                        rows.add(
+                            ayah.toHomeRow(surah.bn).copy(
+                                categoryTag = cat,
+                                note = meta?.note?.takeIf { it.isNotEmpty() }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return rows
+    }
+
+    fun getSurah(id: Int): Surah? = (_loadState.value as? DataLoadState.Ready)?.surahs?.getOrNull(id - 1)
+
+    // ---- Preferences ----
+    fun completeSetup() = prefsStore.setSetupCompleted(true)
+    fun reopenSetup() = prefsStore.setSetupCompleted(false)
+    fun saveLastRead(surah: Int, ayah: Int) = prefsStore.saveLastRead(surah, ayah)
+    fun toggleBookmark(surah: Int, ayah: Int) = prefsStore.toggleBookmark(surah, ayah)
+    fun saveBookmarkMeta(surah: Int, ayah: Int, category: String, note: String) =
+        prefsStore.saveBookmarkMeta(surah, ayah, category, note)
+
+    fun setThemeMode(mode: AppThemeMode) = prefsStore.setThemeMode(mode)
+    fun setArabicFont(font: ArabicFontOption) = prefsStore.setArabicFont(font)
+    fun setShowBangla(enabled: Boolean) = prefsStore.setShowBangla(enabled)
+    fun setShowEnglish(enabled: Boolean) = prefsStore.setShowEnglish(enabled)
+    fun setKeepScreenOn(enabled: Boolean) = prefsStore.setKeepScreenOn(enabled)
+    fun setArabicFontSize(size: Int) = prefsStore.setArabicFontSize(size)
+    fun setTextFontSize(size: Int) = prefsStore.setTextFontSize(size)
+    fun setAudioMode(mode: AudioMode) = prefsStore.setAudioMode(mode)
+    fun setPrimaryTafsir(slug: String) = prefsStore.setPrimaryTafsir(slug)
+    fun setSecondaryTafsir(slug: String) = prefsStore.setSecondaryTafsir(slug)
+    fun setTafsirDisplayMode(mode: TafsirDisplayMode) = prefsStore.setTafsirDisplayMode(mode)
+
+    fun setReciterId(reciterId: String) {
+        prefsStore.setReciterId(reciterId)
+        refreshStorageStats()
+    }
+
+    fun setRepeatCount(count: Int) {
+        prefsStore.setRepeatCount(count)
+        player.updateRuntimeSettings(
+            repeatTarget = count,
+            speed = preferences.value.playbackSpeed,
+            stopAtEndOfSurah = preferences.value.sleepTimer == SleepTimerOption.END_OF_SURAH
+        )
+    }
+
+    fun cycleRepeatCount() {
+        val opts = QuranConstants.REPEAT_OPTIONS
+        setRepeatCount(opts[(opts.indexOf(preferences.value.repeatCount) + 1) % opts.size])
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        prefsStore.setPlaybackSpeed(speed)
+        player.updateRuntimeSettings(
+            repeatTarget = preferences.value.repeatCount,
+            speed = speed,
+            stopAtEndOfSurah = preferences.value.sleepTimer == SleepTimerOption.END_OF_SURAH
+        )
+    }
+
+    fun cyclePlaybackSpeed() {
+        val opts = QuranConstants.SPEED_OPTIONS
+        setPlaybackSpeed(opts[(opts.indexOf(preferences.value.playbackSpeed) + 1) % opts.size])
+    }
+
+    fun setSleepTimer(option: SleepTimerOption) {
+        prefsStore.setSleepTimer(option)
+        player.updateRuntimeSettings(
+            repeatTarget = preferences.value.repeatCount,
+            speed = preferences.value.playbackSpeed,
+            stopAtEndOfSurah = option == SleepTimerOption.END_OF_SURAH
+        )
+        restartSleepTimer(option)
+    }
+
+    private fun restartSleepTimer(option: SleepTimerOption) {
+        sleepTimerJob?.cancel()
+        if (!player.isActive() || option.minutes <= 0) {
+            player.updateSleepRemaining(0)
+            return
+        }
+        sleepTimerJob = viewModelScope.launch {
+            var remaining = option.minutes * 60
+            while (remaining > 0 && player.isActive()) {
+                player.updateSleepRemaining(remaining)
+                delay(1_000L)
+                remaining--
+            }
+            if (remaining <= 0 && player.isActive()) {
+                player.stop("স্লিপ টাইমার শেষে অডিও বন্ধ করা হয়েছে।")
+            }
+        }
+    }
+
+    // ---- Audio Playback ----
+    fun playAyah(surahId: Int, ayahNum: Int) {
+        val surah = getSurah(surahId) ?: return
+        val prefs = preferences.value
+        player.playArabicAyah(
+            surah = surahId,
+            ayah = ayahNum.coerceIn(1, surah.count),
+            count = surah.count,
+            reciterId = prefs.reciterId,
+            repeatTarget = prefs.repeatCount,
+            speed = prefs.playbackSpeed,
+            stopAtEndOfSurah = prefs.sleepTimer == SleepTimerOption.END_OF_SURAH
+        )
+        restartSleepTimer(prefs.sleepTimer)
+    }
+
+    fun playBanglaSurahAudio(surahId: Int) {
+        viewModelScope.launch {
+            val catalog = ensureBanglaCatalogLoaded() ?: run {
+                _toastEvents.trySend("বাংলা অডিও তালিকা লোড করা যায়নি। ইন্টারনেট সংযোগ দেখুন।")
+                return@launch
+            }
+            val entry = catalog[surahId] ?: run {
+                _toastEvents.trySend("এই সূরার বাংলা অডিও পাওয়া যায়নি।")
+                return@launch
+            }
+            player.playBanglaSurah(
+                surah = surahId,
+                remoteUrl = entry.url,
+                speed = preferences.value.playbackSpeed
+            )
+            restartSleepTimer(preferences.value.sleepTimer)
+        }
+    }
+
+    fun stopPlayback() {
+        sleepTimerJob?.cancel()
+        if (player.isActive()) player.stop()
+    }
+
+    // ---- Tafsir ----
+    suspend fun fetchAyahTafsir(slug: String, surahId: Int, ayahNum: Int): String? {
+        return try {
+            val text = tafsirRepo.getAyahTafsir(slug, surahId, ayahNum)
+            refreshStorageStats()
+            text
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun downloadTafsirEdition(slug: String) {
+        if (_tafsirDownloadState.value.isDownloading) {
+            _toastEvents.trySend("একটি তাফসীর ডাউনলোড চলছে")
+            return
+        }
+        val edition = QuranConstants.VERIFIED_TAFSIRS.firstOrNull { it.slug == slug } ?: return
+        _toastEvents.trySend("${edition.nameBn} ডাউনলোড শুরু হলো")
+        _tafsirDownloadState.value = TafsirDownloadState(
+            isDownloading = true,
+            slug = slug,
+            completedSurahs = 0,
+            totalSurahs = 114
+        )
+        tafsirDownloadJob = viewModelScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                try {
+                    for (surahId in 1..114) {
+                        coroutineContext.ensureActive()
+                        tafsirRepo.downloadSurahTafsir(slug, surahId)
+                        _tafsirDownloadState.value = _tafsirDownloadState.value.copy(completedSurahs = surahId)
+                    }
+                    "${edition.nameBn} অফলাইনে প্রস্তুত!"
+                } catch (_: CancellationException) {
+                    "তাফসীর ডাউনলোড বাতিল করা হয়েছে।"
+                } catch (_: Exception) {
+                    "তাফসীর ডাউনলোড সম্পূর্ণ হয়নি। ইন্টারনেট সংযোগ দেখুন।"
+                }
+            }
+            _tafsirDownloadState.value = TafsirDownloadState()
+            refreshStorageStats()
+            _toastEvents.trySend(message)
+        }
+    }
+
+    fun cancelTafsirDownload() {
+        tafsirDownloadJob?.cancel()
+    }
+
+    fun deleteTafsirEdition(slug: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            tafsirRepo.deleteEdition(slug)
+            refreshStorageStats()
+            _toastEvents.trySend("তাফসীর ক্যাশ মুছে ফেলা হয়েছে")
+        }
+    }
+
+    // ---- Bangla Audio Catalog ----
+    fun loadBanglaCatalogIfNeeded(forceRefresh: Boolean = false) {
+        if (_banglaCatalogLoading.value) return
+        if (!forceRefresh && _banglaCatalog.value.size >= 114) return
+        viewModelScope.launch {
+            _banglaCatalogLoading.value = true
+            try {
+                _banglaCatalog.value = banglaCatalogRepo.getCatalog(forceRefresh)
+            } catch (_: Exception) {
+                _toastEvents.trySend("বাংলা অডিও তালিকা লোড করা যায়নি। ইন্টারনেট সংযোগ দেখুন।")
+            } finally {
+                _banglaCatalogLoading.value = false
+            }
+        }
+    }
+
+    private suspend fun ensureBanglaCatalogLoaded(): Map<Int, BanglaSurahAudioEntry>? {
+        if (_banglaCatalog.value.size >= 114) return _banglaCatalog.value
+        return try {
+            val loaded = banglaCatalogRepo.getCatalog(false)
+            _banglaCatalog.value = loaded
+            loaded
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // ---- Storage & Downloads ----
+    fun refreshStorageStats() {
+        val surahs = (_loadState.value as? DataLoadState.Ready)?.surahs ?: return
+        val app = getApplication<Application>()
+        val reciterId = preferences.value.reciterId
+        viewModelScope.launch(Dispatchers.IO) {
+            val arMap = HashMap<Int, Int>(surahs.size)
+            val bnSet = HashSet<Int>()
+            for (s in surahs) {
+                val arCount = QuranPlayer.countDownloadedArabicAyahs(app, reciterId, s.id, s.count)
+                if (arCount > 0) arMap[s.id] = arCount
+                if (QuranPlayer.isBanglaSurahDownloaded(app, s.id)) bnSet.add(s.id)
+            }
+            val tafsirMap = HashMap<String, Int>()
+            for (edition in QuranConstants.VERIFIED_TAFSIRS) {
+                val count = tafsirRepo.countDownloadedSurahs(edition.slug)
+                if (count > 0) tafsirMap[edition.slug] = count
+            }
+            _arabicDownloadedCounts.value = arMap
+            _banglaDownloadedSurahs.value = bnSet
+            _tafsirDownloadedCounts.value = tafsirMap
+            _totalAudioBytes.value = QuranPlayer.calculateTotalAudioBytes(app)
+            _totalTafsirBytes.value = tafsirRepo.calculateTotalTafsirBytes()
+        }
+    }
+
+    fun downloadSurahAudio(track: AudioTrack, surahId: Int) {
+        val app = getApplication<Application>()
+        if (_downloadState.value.isDownloading) {
+            _toastEvents.trySend(app.getString(R.string.download_in_progress))
+            return
+        }
+        val surah = getSurah(surahId) ?: return
+        val reciterId = preferences.value.reciterId
+
+        if (track == AudioTrack.BANGLA) {
+            downloadJob = viewModelScope.launch {
+                val catalog = ensureBanglaCatalogLoaded() ?: run {
+                    _toastEvents.trySend("বাংলা অডিও তালিকা লোড করা যায়নি।")
+                    return@launch
+                }
+                val entry = catalog[surahId] ?: return@launch
+                _toastEvents.trySend("সূরা ${surah.bn} (বাংলা অডিও) ডাউনলোড শুরু হলো")
+                _downloadState.value = DownloadState(
+                    isDownloading = true,
+                    track = AudioTrack.BANGLA,
+                    activeSurahId = surahId,
+                    isAllQuran = false,
+                    completedFiles = 0,
+                    totalFiles = 100
+                )
+                val msg = withContext(Dispatchers.IO) {
+                    try {
+                        QuranPlayer.downloadBanglaSurah(app, surahId, entry.url) { got, total ->
+                            val pct = if (total > 0) ((got * 100) / total).toInt().coerceIn(0, 100) else 0
+                            _downloadState.value = _downloadState.value.copy(completedFiles = pct)
+                        }
+                        "সূরা ${surah.bn} (বাংলা অডিও) অফলাইনে প্রস্তুত"
+                    } catch (_: CancellationException) {
+                        "ডাউনলোড বাতিল করা হয়েছে।"
+                    } catch (_: Exception) {
+                        app.getString(R.string.download_failed)
+                    }
+                }
+                _downloadState.value = DownloadState()
+                refreshStorageStats()
+                _toastEvents.trySend(msg)
+            }
+            return
+        }
+
+        _toastEvents.trySend("সূরা ${surah.bn} (আরবি) ডাউনলোড শুরু হলো")
+        _downloadState.value = DownloadState(
+            isDownloading = true,
+            track = AudioTrack.ARABIC,
+            activeSurahId = surahId,
+            isAllQuran = false,
+            completedFiles = 0,
+            totalFiles = surah.count
+        )
+        downloadJob = viewModelScope.launch {
+            val resultMsg = withContext(Dispatchers.IO) {
+                try {
+                    for (a in 1..surah.count) {
+                        coroutineContext.ensureActive()
+                        QuranPlayer.downloadArabicAyah(app, reciterId, surah.id, a)
+                        _downloadState.value = _downloadState.value.copy(completedFiles = a)
+                    }
+                    "সূরা ${surah.bn} (আরবি) অফলাইনে প্রস্তুত"
+                } catch (_: CancellationException) {
+                    "ডাউনলোড বাতিল করা হয়েছে।"
+                } catch (_: Exception) {
+                    app.getString(R.string.download_failed)
+                }
+            }
+            _downloadState.value = DownloadState()
+            refreshStorageStats()
+            _toastEvents.trySend(resultMsg)
+        }
+    }
+
+    fun downloadStarterArabicPack() {
+        val app = getApplication<Application>()
+        if (_downloadState.value.isDownloading) {
+            _toastEvents.trySend(app.getString(R.string.download_in_progress))
+            return
+        }
+        val surahs = (_loadState.value as? DataLoadState.Ready)?.surahs ?: return
+        // Starter pack: Surah Al-Fatihah (1) + Juz Amma (78..114)
+        val targets = listOf(surahs[0]) + surahs.filter { it.id >= 78 }
+        downloadArabicSurahList(targets, "সূরা ফাতিহা ও ৩০তম পারা (আমপারা)")
+    }
+
+    fun downloadAllQuranAudio(track: AudioTrack) {
+        val app = getApplication<Application>()
+        if (_downloadState.value.isDownloading) {
+            _toastEvents.trySend(app.getString(R.string.download_in_progress))
+            return
+        }
+        val surahs = (_loadState.value as? DataLoadState.Ready)?.surahs ?: return
+
+        if (track == AudioTrack.BANGLA) {
+            downloadJob = viewModelScope.launch {
+                val catalog = ensureBanglaCatalogLoaded() ?: run {
+                    _toastEvents.trySend("বাংলা অডিও তালিকা লোড করা যায়নি।")
+                    return@launch
+                }
+                _toastEvents.trySend("সম্পূর্ণ কুরআন (বাংলা অডিও) ডাউনলোড শুরু হলো")
+                _downloadState.value = DownloadState(
+                    isDownloading = true,
+                    track = AudioTrack.BANGLA,
+                    activeSurahId = 1,
+                    isAllQuran = true,
+                    completedFiles = 0,
+                    totalFiles = surahs.size
+                )
+                val msg = withContext(Dispatchers.IO) {
+                    try {
+                        for ((idx, surah) in surahs.withIndex()) {
+                            coroutineContext.ensureActive()
+                            val entry = catalog[surah.id] ?: continue
+                            _downloadState.value = _downloadState.value.copy(
+                                activeSurahId = surah.id,
+                                completedFiles = idx
+                            )
+                            QuranPlayer.downloadBanglaSurah(app, surah.id, entry.url)
+                            _banglaDownloadedSurahs.value = _banglaDownloadedSurahs.value + surah.id
+                        }
+                        "সম্পূর্ণ কুরআন (বাংলা অডিও) অফলাইনে প্রস্তুত"
+                    } catch (_: CancellationException) {
+                        "ডাউনলোড বাতিল করা হয়েছে।"
+                    } catch (_: Exception) {
+                        app.getString(R.string.download_failed)
+                    }
+                }
+                _downloadState.value = DownloadState()
+                refreshStorageStats()
+                _toastEvents.trySend(msg)
+            }
+            return
+        }
+
+        downloadArabicSurahList(surahs, "সম্পূর্ণ কুরআন (আরবি)")
+    }
+
+    private fun downloadArabicSurahList(targets: List<Surah>, label: String) {
+        val app = getApplication<Application>()
+        val reciterId = preferences.value.reciterId
+        val totalAyahs = targets.sumOf { it.count }
+        _toastEvents.trySend("$label ডাউনলোড শুরু হলো")
+        _downloadState.value = DownloadState(
+            isDownloading = true,
+            track = AudioTrack.ARABIC,
+            activeSurahId = targets.firstOrNull()?.id ?: 1,
+            isAllQuran = true,
+            completedFiles = 0,
+            totalFiles = totalAyahs
+        )
+        downloadJob = viewModelScope.launch {
+            val resultMsg = withContext(Dispatchers.IO) {
+                var doneAyahs = 0
+                try {
+                    for (surah in targets) {
+                        _downloadState.value = _downloadState.value.copy(activeSurahId = surah.id)
+                        for (a in 1..surah.count) {
+                            coroutineContext.ensureActive()
+                            QuranPlayer.downloadArabicAyah(app, reciterId, surah.id, a)
+                            doneAyahs++
+                            if (doneAyahs % 5 == 0 || a == surah.count) {
+                                _downloadState.value = _downloadState.value.copy(completedFiles = doneAyahs)
+                            }
+                        }
+                        _arabicDownloadedCounts.value =
+                            _arabicDownloadedCounts.value + (surah.id to surah.count)
+                    }
+                    "$label অফলাইনে প্রস্তুত!"
+                } catch (_: CancellationException) {
+                    "ডাউনলোড বাতিল করা হয়েছে।"
+                } catch (_: Exception) {
+                    app.getString(R.string.download_failed)
+                }
+            }
+            _downloadState.value = DownloadState()
+            refreshStorageStats()
+            _toastEvents.trySend(resultMsg)
+        }
+    }
+
+    fun cancelDownload() { downloadJob?.cancel() }
+
+    fun deleteSurahAudio(track: AudioTrack, surahId: Int) {
+        val surah = getSurah(surahId) ?: return
+        val app = getApplication<Application>()
+        val reciterId = preferences.value.reciterId
+        viewModelScope.launch(Dispatchers.IO) {
+            QuranPlayer.deleteSurahAudio(app, track, reciterId, surahId, surah.count)
+            refreshStorageStats()
+            _toastEvents.trySend("সূরা ${surah.bn}-এর অডিও মুছে ফেলা হয়েছে")
+        }
+    }
+
+    fun deleteAllAudio(track: AudioTrack) {
+        val app = getApplication<Application>()
+        val reciterId = preferences.value.reciterId
+        viewModelScope.launch(Dispatchers.IO) {
+            QuranPlayer.deleteAllAudio(app, track, reciterId)
+            refreshStorageStats()
+            val label = if (track == AudioTrack.ARABIC) "আরবি" else "বাংলা"
+            _toastEvents.trySend("সকল $label অডিও মুছে ফেলা হয়েছে")
+        }
+    }
+
+    fun loadLicenses() {
+        if (_licensesText.value != null) return
+        viewModelScope.launch {
+            _licensesText.value = repository.loadLicensesText()
+        }
+    }
+
+    fun emitToast(message: String) { _toastEvents.trySend(message) }
+
+    override fun onCleared() {
+        sleepTimerJob?.cancel()
+        downloadJob?.cancel()
+        tafsirDownloadJob?.cancel()
+        stopPlayback()
+        super.onCleared()
+    }
+}

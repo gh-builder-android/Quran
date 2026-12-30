@@ -1,0 +1,497 @@
+package com.quran.arabic.bangla
+
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.LibraryBooks
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.quran.arabic.bangla.data.AudioTrack
+import com.quran.arabic.bangla.ui.DataLoadState
+import com.quran.arabic.bangla.ui.QuranViewModel
+import com.quran.arabic.bangla.ui.screens.AudioManagerScreen
+import com.quran.arabic.bangla.ui.screens.BookmarksScreen
+import com.quran.arabic.bangla.ui.screens.HomeScreen
+import com.quran.arabic.bangla.ui.screens.ReaderScreen
+import com.quran.arabic.bangla.ui.screens.SettingsScreen
+import com.quran.arabic.bangla.ui.screens.SetupWizardScreen
+import com.quran.arabic.bangla.ui.screens.SourcesScreen
+import com.quran.arabic.bangla.ui.screens.TafsirLibraryScreen
+import com.quran.arabic.bangla.ui.theme.LocalQuranColors
+import com.quran.arabic.bangla.ui.theme.QuranTheme
+import com.quran.arabic.bangla.ui.theme.paletteFor
+import com.quran.arabic.bangla.ui.theme.rememberArabicFontFamily
+import com.quran.arabic.bangla.ui.theme.rememberBanglaFontFamily
+
+private const val ROUTE_HOME = "home"
+private const val ROUTE_TAFSIR = "tafsir"
+private const val ROUTE_AUDIO = "audio"
+private const val ROUTE_BOOKMARKS = "bookmarks"
+private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_READER = "reader/{surahId}/{ayah}"
+private const val ROUTE_AUDIO_PUSH = "audio_push"
+private const val ROUTE_SOURCES = "sources"
+
+private data class BottomNavTab(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
+
+private val bottomNavTabs = listOf(
+    BottomNavTab(ROUTE_HOME, "কুরআন", Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
+    BottomNavTab(ROUTE_TAFSIR, "তাফসীর", Icons.Filled.LibraryBooks, Icons.Outlined.LibraryBooks),
+    BottomNavTab(ROUTE_AUDIO, "অডিও", Icons.Filled.Headphones, Icons.Outlined.Headphones),
+    BottomNavTab(ROUTE_BOOKMARKS, "বুকমার্ক", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder),
+    BottomNavTab(ROUTE_SETTINGS, "সেটিংস", Icons.Filled.Settings, Icons.Outlined.Settings)
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            QuranApp(
+                onStatusBarColorChanged = { headerColorArgb ->
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.dark(headerColorArgb),
+                        navigationBarStyle = SystemBarStyle.auto(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuranApp(
+    onStatusBarColorChanged: (Int) -> Unit,
+    viewModel: QuranViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val loadState by viewModel.loadState.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val bookmarkFilter by viewModel.bookmarkFilter.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
+    val tafsirDownloadState by viewModel.tafsirDownloadState.collectAsStateWithLifecycle()
+    val arabicDownloadedCounts by viewModel.arabicDownloadedCounts.collectAsStateWithLifecycle()
+    val banglaDownloadedSurahs by viewModel.banglaDownloadedSurahs.collectAsStateWithLifecycle()
+    val banglaCatalog by viewModel.banglaCatalog.collectAsStateWithLifecycle()
+    val banglaCatalogLoading by viewModel.banglaCatalogLoading.collectAsStateWithLifecycle()
+    val tafsirDownloadedCounts by viewModel.tafsirDownloadedCounts.collectAsStateWithLifecycle()
+    val totalAudioBytes by viewModel.totalAudioBytes.collectAsStateWithLifecycle()
+    val totalTafsirBytes by viewModel.totalTafsirBytes.collectAsStateWithLifecycle()
+    val licensesText by viewModel.licensesText.collectAsStateWithLifecycle()
+
+    val arabicFont = rememberArabicFontFamily(preferences.arabicFont)
+    val banglaFont = rememberBanglaFontFamily()
+
+    LaunchedEffect(preferences.themeMode) {
+        onStatusBarColorChanged(paletteFor(preferences.themeMode).extra.headerBg.toArgb())
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.toastEvents.collect { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                viewModel.stopPlayback()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    QuranTheme(themeMode = preferences.themeMode) {
+        when (val state = loadState) {
+            is DataLoadState.Loading -> {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(24.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.loading_message),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 22.sp,
+                        lineHeight = 38.sp,
+                        fontFamily = arabicFont,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            is DataLoadState.Error -> {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(24.dp)
+                ) {
+                    Text(
+                        text = state.message,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 18.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            is DataLoadState.Ready -> {
+                if (!preferences.setupCompleted) {
+                    SetupWizardScreen(
+                        preferences = preferences,
+                        arabicFont = arabicFont,
+                        banglaFont = banglaFont,
+                        downloadState = downloadState,
+                        tafsirDownloadState = tafsirDownloadState,
+                        tafsirDownloadedCounts = tafsirDownloadedCounts,
+                        arabicDownloadedCounts = arabicDownloadedCounts,
+                        banglaDownloadedSurahs = banglaDownloadedSurahs,
+                        onThemeChange = viewModel::setThemeMode,
+                        onArabicFontChange = viewModel::setArabicFont,
+                        onPrimaryTafsirChange = viewModel::setPrimaryTafsir,
+                        onReciterChange = viewModel::setReciterId,
+                        onDownloadTafsir = viewModel::downloadTafsirEdition,
+                        onCancelTafsirDownload = viewModel::cancelTafsirDownload,
+                        onDownloadStarterArabic = viewModel::downloadStarterArabicPack,
+                        onDownloadAllArabic = { viewModel.downloadAllQuranAudio(AudioTrack.ARABIC) },
+                        onDownloadBanglaFatiha = { viewModel.downloadSurahAudio(AudioTrack.BANGLA, 1) },
+                        onCancelAudioDownload = viewModel::cancelDownload,
+                        onFinishSetup = viewModel::completeSetup
+                    )
+                } else {
+                    val navController = rememberNavController()
+                    val backStackEntry by navController.currentBackStackEntryAsState()
+                    val currentRoute = backStackEntry?.destination?.route
+                    val showBottomBar = currentRoute in bottomNavTabs.map { it.route }
+                    val bismillah = remember(state.surahs) { state.surahs[0].ayahs[0].ar }
+                    val extraColors = LocalQuranColors.current
+
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = ROUTE_HOME
+                            ) {
+                                composable(ROUTE_HOME) {
+                                    val displayedRows = remember(state.surahs, selectedTab, searchQuery, searchResults) {
+                                        if (searchQuery.trim().isNotEmpty()) searchResults
+                                        else viewModel.buildHomeRows(state.surahs, selectedTab)
+                                    }
+                                    HomeScreen(
+                                        surahs = state.surahs,
+                                        preferences = preferences,
+                                        selectedTab = selectedTab,
+                                        searchQuery = searchQuery,
+                                        rows = displayedRows,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        onTabSelected = viewModel::selectTab,
+                                        onSearchQueryChange = viewModel::updateSearchQuery,
+                                        onOpenSurah = { surahId, ayah ->
+                                            navController.navigate("reader/$surahId/$ayah") { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_TAFSIR) {
+                                    TafsirLibraryScreen(
+                                        preferences = preferences,
+                                        tafsirDownloadState = tafsirDownloadState,
+                                        tafsirDownloadedCounts = tafsirDownloadedCounts,
+                                        totalTafsirBytes = totalTafsirBytes,
+                                        banglaFont = banglaFont,
+                                        onPrimaryChange = viewModel::setPrimaryTafsir,
+                                        onSecondaryChange = viewModel::setSecondaryTafsir,
+                                        onDisplayModeChange = viewModel::setTafsirDisplayMode,
+                                        onDownloadEdition = viewModel::downloadTafsirEdition,
+                                        onCancelDownload = viewModel::cancelTafsirDownload,
+                                        onDeleteEdition = viewModel::deleteTafsirEdition
+                                    )
+                                }
+
+                                composable(ROUTE_AUDIO) {
+                                    AudioManagerScreen(
+                                        surahs = state.surahs,
+                                        preferences = preferences,
+                                        playbackState = playbackState,
+                                        downloadState = downloadState,
+                                        arabicDownloadedCounts = arabicDownloadedCounts,
+                                        banglaDownloadedSurahs = banglaDownloadedSurahs,
+                                        banglaCatalog = banglaCatalog,
+                                        banglaCatalogLoading = banglaCatalogLoading,
+                                        totalAudioBytes = totalAudioBytes,
+                                        banglaFont = banglaFont,
+                                        showBackButton = false,
+                                        onLoadBanglaCatalog = viewModel::loadBanglaCatalogIfNeeded,
+                                        onReciterChange = viewModel::setReciterId,
+                                        onPlayBanglaSurah = viewModel::playBanglaSurahAudio,
+                                        onStopPlayback = viewModel::stopPlayback,
+                                        onDownloadSurah = viewModel::downloadSurahAudio,
+                                        onDownloadAll = viewModel::downloadAllQuranAudio,
+                                        onCancelDownload = viewModel::cancelDownload,
+                                        onDeleteSurah = viewModel::deleteSurahAudio,
+                                        onDeleteAll = viewModel::deleteAllAudio
+                                    )
+                                }
+
+                                composable(ROUTE_BOOKMARKS) {
+                                    val bmRows = remember(
+                                        state.surahs,
+                                        preferences.bookmarks,
+                                        preferences.bookmarkMeta,
+                                        bookmarkFilter
+                                    ) {
+                                        viewModel.buildBookmarkRows(state.surahs, preferences, bookmarkFilter)
+                                    }
+                                    BookmarksScreen(
+                                        rows = bmRows,
+                                        selectedFilter = bookmarkFilter,
+                                        banglaFont = banglaFont,
+                                        onFilterSelected = viewModel::selectBookmarkFilter,
+                                        onOpenSurah = { surahId, ayah ->
+                                            navController.navigate("reader/$surahId/$ayah") { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_SETTINGS) {
+                                    SettingsScreen(
+                                        preferences = preferences,
+                                        totalAudioBytes = totalAudioBytes,
+                                        totalTafsirBytes = totalTafsirBytes,
+                                        banglaFont = banglaFont,
+                                        showBackButton = false,
+                                        onThemeChange = viewModel::setThemeMode,
+                                        onArabicFontChange = viewModel::setArabicFont,
+                                        onArabicSizeChange = viewModel::setArabicFontSize,
+                                        onTextSizeChange = viewModel::setTextFontSize,
+                                        onBanglaToggle = viewModel::setShowBangla,
+                                        onEnglishToggle = viewModel::setShowEnglish,
+                                        onKeepScreenOnToggle = viewModel::setKeepScreenOn,
+                                        onReciterChange = viewModel::setReciterId,
+                                        onRepeatChange = viewModel::setRepeatCount,
+                                        onSpeedChange = viewModel::setPlaybackSpeed,
+                                        onSleepTimerChange = viewModel::setSleepTimer,
+                                        onOpenSetupGuide = viewModel::reopenSetup,
+                                        onOpenAudioManager = {
+                                            viewModel.refreshStorageStats()
+                                            navController.navigate(ROUTE_AUDIO_PUSH)
+                                        },
+                                        onOpenSources = {
+                                            viewModel.loadLicenses()
+                                            navController.navigate(ROUTE_SOURCES)
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_AUDIO_PUSH) {
+                                    AudioManagerScreen(
+                                        surahs = state.surahs,
+                                        preferences = preferences,
+                                        playbackState = playbackState,
+                                        downloadState = downloadState,
+                                        arabicDownloadedCounts = arabicDownloadedCounts,
+                                        banglaDownloadedSurahs = banglaDownloadedSurahs,
+                                        banglaCatalog = banglaCatalog,
+                                        banglaCatalogLoading = banglaCatalogLoading,
+                                        totalAudioBytes = totalAudioBytes,
+                                        banglaFont = banglaFont,
+                                        showBackButton = true,
+                                        onBack = { navController.popBackStack() },
+                                        onLoadBanglaCatalog = viewModel::loadBanglaCatalogIfNeeded,
+                                        onReciterChange = viewModel::setReciterId,
+                                        onPlayBanglaSurah = viewModel::playBanglaSurahAudio,
+                                        onStopPlayback = viewModel::stopPlayback,
+                                        onDownloadSurah = viewModel::downloadSurahAudio,
+                                        onDownloadAll = viewModel::downloadAllQuranAudio,
+                                        onCancelDownload = viewModel::cancelDownload,
+                                        onDeleteSurah = viewModel::deleteSurahAudio,
+                                        onDeleteAll = viewModel::deleteAllAudio
+                                    )
+                                }
+
+                                composable(
+                                    route = ROUTE_READER,
+                                    arguments = listOf(
+                                        navArgument("surahId") { type = NavType.IntType },
+                                        navArgument("ayah") { type = NavType.IntType }
+                                    )
+                                ) { entry ->
+                                    val surahId = (entry.arguments?.getInt("surahId") ?: 1)
+                                        .coerceIn(1, state.surahs.size)
+                                    val initialAyah = entry.arguments?.getInt("ayah") ?: 1
+                                    val surah = state.surahs[surahId - 1]
+
+                                    ReaderScreen(
+                                        surah = surah,
+                                        bismillah = bismillah,
+                                        initialAyah = initialAyah,
+                                        preferences = preferences,
+                                        playbackState = playbackState,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        fetchTafsir = viewModel::fetchAyahTafsir,
+                                        onBack = {
+                                            viewModel.stopPlayback()
+                                            navController.popBackStack()
+                                        },
+                                        onOpenSurah = { nextId, nextAyah ->
+                                            viewModel.stopPlayback()
+                                            navController.navigate("reader/$nextId/$nextAyah") {
+                                                popUpTo(ROUTE_HOME) { inclusive = false }
+                                            }
+                                        },
+                                        onPlayAyah = viewModel::playAyah,
+                                        onStopPlayback = viewModel::stopPlayback,
+                                        onCycleRepeat = viewModel::cycleRepeatCount,
+                                        onCycleSpeed = viewModel::cyclePlaybackSpeed,
+                                        onSleepTimerChange = viewModel::setSleepTimer,
+                                        onTafsirDisplayModeChange = viewModel::setTafsirDisplayMode,
+                                        onToggleBookmark = viewModel::toggleBookmark,
+                                        onSaveBookmarkMeta = viewModel::saveBookmarkMeta,
+                                        onSaveLastRead = viewModel::saveLastRead,
+                                        onThemeChange = viewModel::setThemeMode,
+                                        onArabicFontChange = viewModel::setArabicFont,
+                                        onArabicSizeChange = viewModel::setArabicFontSize,
+                                        onTextSizeChange = viewModel::setTextFontSize,
+                                        onBanglaToggle = viewModel::setShowBangla,
+                                        onEnglishToggle = viewModel::setShowEnglish,
+                                        onOpenAudioManager = {
+                                            viewModel.refreshStorageStats()
+                                            navController.navigate(ROUTE_AUDIO_PUSH)
+                                        },
+                                        onOpenSettings = {
+                                            viewModel.refreshStorageStats()
+                                            navController.navigate(ROUTE_SETTINGS)
+                                        },
+                                        onToast = viewModel::emitToast
+                                    )
+                                }
+
+                                composable(ROUTE_SOURCES) {
+                                    SourcesScreen(
+                                        licensesText = licensesText ?: "",
+                                        onBack = { navController.popBackStack() },
+                                        onError = viewModel::emitToast
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showBottomBar) {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ) {
+                                bottomNavTabs.forEach { tab ->
+                                    val selected = currentRoute == tab.route
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = {
+                                            if (!selected) {
+                                                navController.navigate(tab.route) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            }
+                                        },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tab.label
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = tab.label,
+                                                fontFamily = banglaFont,
+                                                fontSize = 11.sp,
+                                                maxLines = 1
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = extraColors.accent,
+                                            selectedTextColor = extraColors.accent,
+                                            indicatorColor = extraColors.playingCardBg,
+                                            unselectedIconColor = extraColors.subText,
+                                            unselectedTextColor = extraColors.subText
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

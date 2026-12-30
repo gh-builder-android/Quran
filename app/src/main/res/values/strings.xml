@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Quran</string>
+    <string name="loading_message">لا إله إلا الله\n\nলোড হচ্ছে…</string>
+    <string name="settings_label">সেটিংস</string>
+    <string name="back_label">ফিরুন</string>
+    <string name="play_label">শুনুন</string>
+    <string name="stop_label">থামান</string>
+    <string name="more_options">আরও বিকল্প</string>
+    <string name="search_hint">সূরা, আয়াত (২:২৫৫) বা শব্দ খুঁজুন</string>
+    <string name="clear_search">মুছুন</string>
+    <string name="tab_surah">সূরা</string>
+    <string name="tab_juz">পারা</string>
+    <string name="tab_bookmark">বুকমার্ক</string>
+    <string name="bookmark_label">বুকমার্ক</string>
+    <string name="bookmarked_empty_title">কোনো বুকমার্ক নেই</string>
+    <string name="bookmarked_empty_subtitle">আয়াতের নিচে বুকমার্ক চাপুন</string>
+    <string name="search_empty_title">কিছু পাওয়া যায়নি</string>
+    <string name="copy_label">কপি</string>
+    <string name="copied_toast">কপি হয়েছে</string>
+    <string name="share_label">শেয়ার</string>
+    <string name="prev_surah">আগের সূরা</string>
+    <string name="next_surah">পরের সূরা</string>
+    <string name="menu_jump_ayah">আয়াতে যান</string>
+    <string name="menu_download_audio">এই সূরার অডিও ডাউনলোড</string>
+    <string name="jump_dialog_title">আয়াত নম্বর</string>
+    <string name="jump_action">যান</string>
+    <string name="jump_invalid_toast">সঠিক আয়াত নম্বর দিন</string>
+    <string name="arabic_font_label">আরবি ফন্ট</string>
+    <string name="translation_font_label">অনুবাদের ফন্ট</string>
+    <string name="bangla_translation_label">বাংলা অনুবাদ</string>
+    <string name="english_translation_label">English translation</string>
+    <string name="dark_mode_label">ডার্ক মোড</string>
+    <string name="sources_label">তথ্যসূত্র</string>
+    <string name="ok_label">ঠিক আছে</string>
+    <string name="sources_dialog_title">তথ্যসূত্র ও লাইসেন্স</string>
+    <string name="close_label">বন্ধ</string>
+    <string name="cancel_label">বাতিল</string>
+    <string name="download_in_progress">ডাউনলোড চলছে</string>
+    <string name="download_failed">ডাউনলোড সম্পূর্ণ হয়নি। আবার চেষ্টা করুন।</string>
+    <string name="audio_error_network">অডিও চালানো যায়নি। ইন্টারনেট সংযোগ দেখুন।</string>
+    <string name="audio_error_generic">অডিও চালানো যায়নি।</string>
+    <string name="meccan_label">মাক্কী</string>
+    <string name="medinan_label">মাদানী</string>
+    <string name="ayah_unit">আয়াত</string>
+</resources>
