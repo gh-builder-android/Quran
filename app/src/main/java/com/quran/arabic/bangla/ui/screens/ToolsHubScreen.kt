@@ -30,9 +30,12 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.NightlightRound
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.Widgets
@@ -73,7 +76,11 @@ fun ToolsHubScreen(
     onOpenHistory: () -> Unit,
     onOpenWidgetConfig: () -> Unit,
     onOpenPrayerWidgetConfig: () -> Unit = {},
-    onOpenReminders: () -> Unit
+    onOpenReminders: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
+    onOpenRamadan: () -> Unit = {},
+    onOpenDailyAmal: () -> Unit = {},
+    onOpenMonthlyCalendar: () -> Unit = {}
 ) {
     val extraColors = LocalQuranColors.current
     val hijri = remember(preferences.hijriOffsetDays, preferences.useBanglaDigits) {
@@ -249,6 +256,46 @@ fun ToolsHubScreen(
                     banglaFont = banglaFont,
                     testTag = "tool_hijri",
                     onClick = onOpenHijri
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.Notifications,
+                    title = "নোটিফিকেশন প্যানেল (ইনবক্স)",
+                    subtitle = "সকল ঘোষণা, বৃহস্পতিবারের বার্তা ও অ্যাপ আপডেট নোটিশ (Markdown)",
+                    banglaFont = banglaFont,
+                    testTag = "tool_notifications",
+                    onClick = onOpenNotifications
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.NightlightRound,
+                    title = "রমজান ও রোজা মোড",
+                    subtitle = "সাহরি-ইফতার কাউন্টডাউন, ৩০ দিনের চেকলিস্ট ও রোজার আয়াতসমূহ",
+                    banglaFont = banglaFont,
+                    testTag = "tool_ramadan",
+                    onClick = onOpenRamadan
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.TaskAlt,
+                    title = "দৈনিক আমল চেকলিস্ট (রেফারেন্সসহ)",
+                    subtitle = "সহীহ হাদিস ও কুরআনের যাচাইকৃত রেফারেন্সসহ প্রতিদিনের আমল",
+                    banglaFont = banglaFont,
+                    testTag = "tool_daily_amal",
+                    onClick = onOpenDailyAmal
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.CalendarMonth,
+                    title = "মাসব্যাপী নামাজের ক্যালেন্ডার",
+                    subtitle = "পুরো মাসের ফজর–ইশা, সাহরি ও ইফতারের সময়সূচি ও শেয়ার",
+                    banglaFont = banglaFont,
+                    testTag = "tool_monthly_calendar",
+                    onClick = onOpenMonthlyCalendar
                 )
             }
             item {

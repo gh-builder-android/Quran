@@ -70,6 +70,7 @@ class QuranPlayer(context: Context) : AudioManager.OnAudioFocusChangeListener {
 
     var toastListener: ((String) -> Unit)? = null
     var onArabicSurahComplete: ((Int) -> Unit)? = null
+    var onBanglaSurahComplete: ((Int) -> Unit)? = null
 
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -166,7 +167,15 @@ class QuranPlayer(context: Context) : AudioManager.OnAudioFocusChangeListener {
                 QuranAudioService.sync(appContext)
             }
             setOnCompletionListener {
+                val finishedSurah = currentSurah
+                val shouldStopAtEnd = sleepAfterSurah
                 stop()
+                if (shouldStopAtEnd) {
+                    notifyToast("সূরা শেষে অডিও বন্ধ করা হয়েছে।")
+                } else if (finishedSurah in 1..114) {
+                    val cb = onBanglaSurahComplete
+                    if (cb != null) mainHandler.post { cb(finishedSurah) }
+                }
             }
             setOnErrorListener { _, _, _ ->
                 stop("বাংলা অডিও চালানো যায়নি। ইন্টারনেট সংযোগ দেখুন।")
@@ -506,6 +515,19 @@ class QuranPlayer(context: Context) : AudioManager.OnAudioFocusChangeListener {
             if (!root.exists()) return 0L
             return root.walkTopDown().filter { it.isFile && !it.name.endsWith(".part") && it.name.endsWith(".mp3") }
                 .sumOf { it.length() }
+        }
+
+        fun calculateReciterBytes(context: Context, reciterId: String): Long {
+            var total = 0L
+            val dir = arabicDir(context, reciterId)
+            if (dir.exists()) {
+                total += dir.listFiles()?.filter { it.isFile && it.name.endsWith(".mp3") }?.sumOf { it.length() } ?: 0L
+            }
+            if (reciterId == QuranConstants.DEFAULT_RECITER_ID) {
+                val root = File(context.filesDir, "audio")
+                total += root.listFiles()?.filter { it.isFile && it.name.endsWith(".mp3") }?.sumOf { it.length() } ?: 0L
+            }
+            return total
         }
 
         fun deleteSurahAudio(context: Context, track: AudioTrack, reciterId: String, surahId: Int, totalAyahs: Int) {

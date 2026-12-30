@@ -3,5 +3,6 @@
     <style name="Theme.Quran" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">#0E5A46</item>
         <item name="android:colorPrimaryDark">#0E5A46</item>
+        <item name="android:windowBackground">#F4EFE4</item>
     </style>
 </resources>

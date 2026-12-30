@@ -43,10 +43,17 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.quran.arabic.bangla.data.QuranConstants
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.TafsirDisplayMode
 import com.quran.arabic.bangla.data.TafsirDownloadState
+import com.quran.arabic.bangla.data.TafsirSearchResult
 import com.quran.arabic.bangla.data.UserPreferences
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 
@@ -63,7 +70,12 @@ fun TafsirLibraryScreen(
     onDisplayModeChange: (TafsirDisplayMode) -> Unit,
     onDownloadEdition: (String) -> Unit,
     onCancelDownload: () -> Unit,
-    onDeleteEdition: (String) -> Unit
+    onDeleteEdition: (String) -> Unit,
+    searchQuery: String = "",
+    searchResults: List<TafsirSearchResult> = emptyList(),
+    isSearching: Boolean = false,
+    onSearchQueryChange: (String) -> Unit = {},
+    onOpenAyah: (surahId: Int, ayahNum: Int) -> Unit = { _, _ -> }
 ) {
     val extraColors = LocalQuranColors.current
 
@@ -144,6 +156,112 @@ fun TafsirLibraryScreen(
                                     label = { Text(mode.labelBn, fontFamily = banglaFont) }
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // Offline Tafsir & Shaan-e-Nuzul Search
+            item(key = "tafsir_search_box") {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "অফলাইন তাফসীর ও শানে নুযুলে সার্চ",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = banglaFont,
+                            color = extraColors.accent
+                        )
+                        Text(
+                            text = "ডাউনলোড করা যেকোনো তাফসীর বা শানে নুযূল থেকে সরাসরি খুঁজুন (ইন্টারনেট ছাড়াই)।",
+                            fontSize = 12.sp,
+                            fontFamily = banglaFont,
+                            color = extraColors.subText,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                        )
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchQueryChange,
+                            singleLine = true,
+                            placeholder = {
+                                Text("শব্দ লিখুন (যেমন: বদর, তাওবা, ধৈর্য)…", fontFamily = banglaFont, fontSize = 13.sp, color = extraColors.subText)
+                            },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = extraColors.accent) },
+                            trailingIcon = {
+                                if (isSearching) {
+                                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                                } else if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { onSearchQueryChange("") }) {
+                                        Icon(Icons.Filled.Close, contentDescription = "মুছুন", tint = extraColors.subText)
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = extraColors.accent,
+                                unfocusedBorderColor = extraColors.divider
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tafsir_search_input")
+                        )
+                        if (searchQuery.trim().length >= 2 && !isSearching) {
+                            Text(
+                                text = if (searchResults.isEmpty()) "ডাউনলোড করা তাফসীরে কোনো মিল পাওয়া যায়নি।"
+                                else "${QuranText.formatNum(searchResults.size, preferences.useBanglaDigits)}টি মিল পাওয়া গেছে (সর্বোচ্চ ৮০টি)",
+                                fontFamily = banglaFont,
+                                fontSize = 12.sp,
+                                color = extraColors.accent,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (searchQuery.trim().length >= 2 && searchResults.isNotEmpty()) {
+                items(
+                    items = searchResults,
+                    key = { "${it.slug}_${it.surahId}_${it.ayahNum}" }
+                ) { hit ->
+                    Surface(
+                        color = extraColors.playingCardBg,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenAyah(hit.surahId, hit.ayahNum) }
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "সূরা ${QuranText.formatNum(hit.surahId, preferences.useBanglaDigits)}:${QuranText.formatNum(hit.ayahNum, preferences.useBanglaDigits)}",
+                                    fontFamily = banglaFont,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = extraColors.accent
+                                )
+                                Text(
+                                    text = hit.editionNameBn,
+                                    fontFamily = banglaFont,
+                                    fontSize = 11.sp,
+                                    color = extraColors.subText
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = hit.snippet,
+                                fontFamily = banglaFont,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }

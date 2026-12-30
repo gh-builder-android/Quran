@@ -39,7 +39,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -75,6 +77,7 @@ import com.quran.arabic.bangla.data.IslamicData
 import com.quran.arabic.bangla.data.PrayerTimesCalculator
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.notifications.PrayerAlertScheduler
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import java.util.Calendar
 import kotlin.math.abs
@@ -88,6 +91,8 @@ fun PrayerQiblaScreen(
     onSelectLocation: (cityId: String, label: String, lat: Double, lon: Double) -> Unit,
     onSelectMethod: (String) -> Unit,
     onToggleHanafi: (Boolean) -> Unit,
+    onTogglePrayerAlert: (String) -> Unit = {},
+    onOpenMonthlyCalendar: () -> Unit = {},
     onOpenPrayerWidgetConfig: () -> Unit = {},
     onToast: (String) -> Unit
 ) {
@@ -242,6 +247,13 @@ fun PrayerQiblaScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f).padding(start = 6.dp)
                 )
+                IconButton(onClick = onOpenMonthlyCalendar) {
+                    Icon(
+                        imageVector = Icons.Filled.CalendarMonth,
+                        contentDescription = "মাসব্যাপী ক্যালেন্ডার",
+                        tint = extraColors.headerFg
+                    )
+                }
                 IconButton(onClick = onOpenPrayerWidgetConfig) {
                     Icon(
                         imageVector = Icons.Filled.Widgets,
@@ -367,6 +379,57 @@ fun PrayerQiblaScreen(
                             }
                             if (idx < slots.lastIndex) {
                                 HorizontalDivider(color = extraColors.divider, thickness = 0.5.dp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Per-waqt Prayer Time Alerts (battery-friendly chained alarm)
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = extraColors.accent, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = "ওয়াক্তভিত্তিক নামাজের অ্যালার্ট",
+                                fontFamily = banglaFont,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = extraColors.accent
+                            )
+                        }
+                        Text(
+                            text = "যে ওয়াক্তগুলোর সময় রিমাইন্ডার চান তা চালু করুন (ব্যাটারি সাশ্রয়ী)।",
+                            fontFamily = banglaFont,
+                            fontSize = 12.sp,
+                            color = extraColors.subText,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PrayerAlertScheduler.ALERT_IDS.forEach { (id, label) ->
+                                val enabled = id in preferences.enabledPrayerAlerts
+                                FilterChip(
+                                    selected = enabled,
+                                    onClick = { onTogglePrayerAlert(id) },
+                                    label = {
+                                        Text(
+                                            text = if (enabled) "✓ $label" else label,
+                                            fontFamily = banglaFont,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                )
                             }
                         }
                     }

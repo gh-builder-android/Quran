@@ -1,0 +1,225 @@
+package com.quran.arabic.bangla.ui.components
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.ClickableText
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * Clean zero-dependency Compose Markdown renderer supporting:
+ * headings (#/##/###), **bold**, *italic*, `code`, bullet/numbered lists,
+ * blockquotes (>), [label](url) links, and auto-detected http(s) URLs.
+ */
+@Composable
+fun MarkdownText(
+    markdown: String,
+    fontFamily: FontFamily,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    linkColor: Color = MaterialTheme.colorScheme.primary,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lines = remember(markdown) { markdown.replace("\r\n", "\n").split("\n") }
+
+    fun openUrl(raw: String) {
+        val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalized)))
+        } catch (_: Exception) {
+            Toast.makeText(context, "লিংক খোলা যায়নি", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = modifier.fillMaxWidth()) {
+        lines.forEach { rawLine ->
+            val line = rawLine.trimEnd()
+            if (line.isBlank()) {
+                Box(modifier = Modifier.padding(top = 2.dp))
+                return@forEach
+            }
+            when {
+                line.startsWith("### ") -> {
+                    Text(
+                        text = parseInlineMarkdown(line.removePrefix("### "), linkColor, textColor),
+                        color = textColor,
+                        fontFamily = fontFamily,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 22.sp
+                    )
+                }
+                line.startsWith("## ") -> {
+                    Text(
+                        text = parseInlineMarkdown(line.removePrefix("## "), linkColor, textColor),
+                        color = textColor,
+                        fontFamily = fontFamily,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 24.sp
+                    )
+                }
+                line.startsWith("# ") -> {
+                    Text(
+                        text = parseInlineMarkdown(line.removePrefix("# "), linkColor, textColor),
+                        color = textColor,
+                        fontFamily = fontFamily,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 27.sp
+                    )
+                }
+                line.startsWith("> ") -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(accentColor.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                            .padding(vertical = 6.dp, horizontal = 10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .padding(end = 8.dp)
+                                .background(accentColor)
+                        )
+                        val annotated = parseInlineMarkdown(line.removePrefix("> "), linkColor, textColor)
+                        ClickableMarkdownParagraph(annotated, fontFamily, textColor.copy(alpha = 0.9f), 14.sp, ::openUrl)
+                    }
+                }
+                line.startsWith("- ") || line.startsWith("* ") -> {
+                    Row(modifier = Modifier.fillMaxWidth().padding(start = 6.dp)) {
+                        Text("•  ", color = accentColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        val annotated = parseInlineMarkdown(line.drop(2), linkColor, textColor)
+                        ClickableMarkdownParagraph(annotated, fontFamily, textColor, 14.sp, ::openUrl, Modifier.weight(1f))
+                    }
+                }
+                else -> {
+                    val annotated = parseInlineMarkdown(line, linkColor, textColor)
+                    ClickableMarkdownParagraph(annotated, fontFamily, textColor, 14.sp, ::openUrl)
+                }
+            }
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun ClickableMarkdownParagraph(
+    annotated: AnnotatedString,
+    fontFamily: FontFamily,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    ClickableText(
+        text = annotated,
+        style = TextStyle(
+            color = color,
+            fontFamily = fontFamily,
+            fontSize = fontSize,
+            lineHeight = 22.sp
+        ),
+        modifier = modifier,
+        onClick = { offset ->
+            annotated.getStringAnnotations(tag = "URL", start = offset, end = offset)
+                .firstOrNull()?.let { onOpenUrl(it.item) }
+        }
+    )
+}
+
+private val inlineTokenRegex = Regex(
+    """\[([^\]]+)]\((https?://[^)\s]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`|(https?://\S+)"""
+)
+
+private fun parseInlineMarkdown(
+    input: String,
+    linkColor: Color,
+    textColor: Color
+): AnnotatedString = buildAnnotatedString {
+    var cursor = 0
+    for (m in inlineTokenRegex.findAll(input)) {
+        if (m.range.first > cursor) {
+            append(input.substring(cursor, m.range.first))
+        }
+        when {
+            m.groupValues[1].isNotEmpty() && m.groupValues[2].isNotEmpty() -> {
+                val label = m.groupValues[1]
+                val url = m.groupValues[2]
+                val start = length
+                append(label)
+                addStyle(
+                    SpanStyle(color = linkColor, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline),
+                    start,
+                    length
+                )
+                addStringAnnotation("URL", url, start, length)
+            }
+            m.groupValues[3].isNotEmpty() -> {
+                val start = length
+                append(m.groupValues[3])
+                addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, length)
+            }
+            m.groupValues[4].isNotEmpty() -> {
+                val start = length
+                append(m.groupValues[4])
+                addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
+            }
+            m.groupValues[5].isNotEmpty() -> {
+                val start = length
+                append(m.groupValues[5])
+                addStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        background = textColor.copy(alpha = 0.1f)
+                    ),
+                    start,
+                    length
+                )
+            }
+            m.groupValues[6].isNotEmpty() -> {
+                val rawUrl = m.groupValues[6].trimEnd('.', ',', ';', ')', '।')
+                val trailing = m.groupValues[6].removePrefix(rawUrl)
+                val start = length
+                append(rawUrl)
+                addStyle(
+                    SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                    start,
+                    length
+                )
+                addStringAnnotation("URL", rawUrl, start, length)
+                if (trailing.isNotEmpty()) append(trailing)
+            }
+        }
+        cursor = m.range.last + 1
+    }
+    if (cursor < input.length) {
+        append(input.substring(cursor))
+    }
+}

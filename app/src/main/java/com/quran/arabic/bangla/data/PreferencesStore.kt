@@ -111,8 +111,53 @@ class PreferencesStore(context: Context) {
             ),
             prayerCityLabel = prefs.getString("prayerCityLabel", "ঢাকা") ?: "ঢাকা",
             prayerMethodId = prefs.getString("prayerMethodId", "karachi") ?: "karachi",
-            prayerAsrHanafi = prefs.getBoolean("prayerAsrHanafi", true)
+            prayerAsrHanafi = prefs.getBoolean("prayerAsrHanafi", true),
+            enabledPrayerAlerts = prefs.getStringSet("enabledPrayerAlerts", emptySet())?.toSet() ?: emptySet(),
+            dailyAyahNotificationEnabled = prefs.getBoolean("dailyAyahNotificationEnabled", false),
+            ramadanFastedDays = prefs.getStringSet("ramadanFastedDays", emptySet())
+                ?.mapNotNull { it.toIntOrNull() }
+                ?.filter { it in 1..30 }
+                ?.toSet() ?: emptySet(),
+            dailyAmalDoneIds = run {
+                val todayKey = currentDateKey()
+                val savedKey = prefs.getString("dailyAmalDateKey", "") ?: ""
+                if (savedKey == todayKey) {
+                    prefs.getStringSet("dailyAmalDoneIds", emptySet())?.toSet() ?: emptySet()
+                } else {
+                    emptySet()
+                }
+            },
+            dailyAmalDateKey = currentDateKey(),
+            continuousSurahPlaylist = prefs.getBoolean("continuousSurahPlaylist", false),
+            swipeToChangeSurah = prefs.getBoolean("swipeToChangeSurah", true),
+            searchHistory = readSearchHistory()
         )
+    }
+
+    private fun currentDateKey(): String {
+        val cal = java.util.Calendar.getInstance()
+        return "${cal.get(java.util.Calendar.YEAR)}_${cal.get(java.util.Calendar.DAY_OF_YEAR)}"
+    }
+
+    private fun readSearchHistory(): List<String> {
+        val raw = prefs.getString("searchHistoryJson", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val q = arr.optString(i, "").trim()
+                    if (q.isNotEmpty()) add(q)
+                }
+            }.take(5)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun persistSearchHistory(list: List<String>) {
+        val arr = JSONArray()
+        list.take(5).forEach { arr.put(it) }
+        prefs.edit().putString("searchHistoryJson", arr.toString()).apply()
     }
 
     private fun readHistory(): List<HistoryEntry> {
@@ -456,5 +501,77 @@ class PreferencesStore(context: Context) {
         val updatedBookmarks = _state.value.bookmarks + key
         val updatedMeta = _state.value.bookmarkMeta + (key to BookmarkMeta(category, cleanNote))
         _state.value = _state.value.copy(bookmarks = updatedBookmarks, bookmarkMeta = updatedMeta)
+    }
+
+    // ---- Prayer Alerts ----
+    fun togglePrayerAlert(alertId: String) {
+        val current = _state.value.enabledPrayerAlerts
+        val updated = if (alertId in current) current - alertId else current + alertId
+        prefs.edit().putStringSet("enabledPrayerAlerts", updated).apply()
+        _state.value = _state.value.copy(enabledPrayerAlerts = updated)
+    }
+
+    fun setDailyAyahNotificationEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("dailyAyahNotificationEnabled", enabled).apply()
+        _state.value = _state.value.copy(dailyAyahNotificationEnabled = enabled)
+    }
+
+    // ---- Ramadan Fasting Checklist ----
+    fun toggleRamadanDay(day: Int) {
+        if (day !in 1..30) return
+        val current = _state.value.ramadanFastedDays
+        val updated = if (day in current) current - day else current + day
+        prefs.edit().putStringSet("ramadanFastedDays", updated.map { it.toString() }.toSet()).apply()
+        _state.value = _state.value.copy(ramadanFastedDays = updated)
+    }
+
+    fun resetRamadanDays() {
+        prefs.edit().putStringSet("ramadanFastedDays", emptySet()).apply()
+        _state.value = _state.value.copy(ramadanFastedDays = emptySet())
+    }
+
+    // ---- Daily Amal Checklist (auto-resets on a new calendar day) ----
+    fun toggleDailyAmal(id: String) {
+        val todayKey = currentDateKey()
+        val current = if (_state.value.dailyAmalDateKey == todayKey) _state.value.dailyAmalDoneIds else emptySet()
+        val updated = if (id in current) current - id else current + id
+        prefs.edit()
+            .putString("dailyAmalDateKey", todayKey)
+            .putStringSet("dailyAmalDoneIds", updated)
+            .apply()
+        _state.value = _state.value.copy(dailyAmalDoneIds = updated, dailyAmalDateKey = todayKey)
+    }
+
+    fun resetDailyAmal() {
+        val todayKey = currentDateKey()
+        prefs.edit()
+            .putString("dailyAmalDateKey", todayKey)
+            .putStringSet("dailyAmalDoneIds", emptySet())
+            .apply()
+        _state.value = _state.value.copy(dailyAmalDoneIds = emptySet(), dailyAmalDateKey = todayKey)
+    }
+
+    // ---- Playlist, Swipe & Search History ----
+    fun setContinuousSurahPlaylist(enabled: Boolean) {
+        prefs.edit().putBoolean("continuousSurahPlaylist", enabled).apply()
+        _state.value = _state.value.copy(continuousSurahPlaylist = enabled)
+    }
+
+    fun setSwipeToChangeSurah(enabled: Boolean) {
+        prefs.edit().putBoolean("swipeToChangeSurah", enabled).apply()
+        _state.value = _state.value.copy(swipeToChangeSurah = enabled)
+    }
+
+    fun addSearchHistory(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) return
+        val updated = (listOf(clean) + _state.value.searchHistory.filterNot { it.equals(clean, ignoreCase = true) }).take(5)
+        persistSearchHistory(updated)
+        _state.value = _state.value.copy(searchHistory = updated)
+    }
+
+    fun clearSearchHistory() {
+        prefs.edit().remove("searchHistoryJson").apply()
+        _state.value = _state.value.copy(searchHistory = emptyList())
     }
 }

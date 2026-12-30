@@ -148,4 +148,53 @@ class TafsirRepository(context: Context) {
         }
         return map
     }
+
+    /**
+     * Searches offline downloaded Tafsir & Shaan-e-Nuzul JSON files without touching the network.
+     */
+    suspend fun searchOffline(query: String, maxResults: Int = 80): List<TafsirSearchResult> = withContext(Dispatchers.IO) {
+        val clean = query.trim()
+        if (clean.length < 2) return@withContext emptyList()
+        val needle = clean.lowercase()
+        val root = File(appContext.filesDir, "tafsir")
+        if (!root.exists()) return@withContext emptyList()
+
+        val labelBySlug = HashMap<String, String>()
+        QuranConstants.VERIFIED_TAFSIRS.forEach { labelBySlug[it.slug] = it.nameBn }
+        QuranConstants.VERIFIED_NUZUL_EDITIONS.forEach { labelBySlug.putIfAbsent(it.slug, it.titleBn) }
+
+        val results = ArrayList<TafsirSearchResult>()
+        val editionDirs = root.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name } ?: return@withContext emptyList()
+        for (dir in editionDirs) {
+            if (results.size >= maxResults) break
+            val slug = dir.name
+            val editionName = labelBySlug[slug] ?: slug
+            val surahFiles = dir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".json") && it.length() > 2 }
+                ?.sortedBy { it.nameWithoutExtension.toIntOrNull() ?: 999 }
+                ?: continue
+            for (file in surahFiles) {
+                if (results.size >= maxResults) break
+                val surahId = file.nameWithoutExtension.toIntOrNull() ?: continue
+                val map = try {
+                    parseSurahJson(file.readText(Charsets.UTF_8))
+                } catch (_: Exception) {
+                    continue
+                }
+                for ((ayahNum, text) in map.entries.sortedBy { it.key }) {
+                    val idx = text.lowercase().indexOf(needle)
+                    if (idx >= 0) {
+                        val start = (idx - 40).coerceAtLeast(0)
+                        val end = (idx + needle.length + 110).coerceAtMost(text.length)
+                        val prefix = if (start > 0) "…" else ""
+                        val suffix = if (end < text.length) "…" else ""
+                        val snippet = prefix + text.substring(start, end).replace('\n', ' ').trim() + suffix
+                        results.add(TafsirSearchResult(slug, editionName, surahId, ayahNum, snippet))
+                        if (results.size >= maxResults) break
+                    }
+                }
+            }
+        }
+        results
+    }
 }

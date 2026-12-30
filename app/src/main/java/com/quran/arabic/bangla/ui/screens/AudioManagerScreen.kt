@@ -42,6 +42,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,7 +94,10 @@ fun AudioManagerScreen(
     onDownloadAll: (AudioTrack) -> Unit,
     onCancelDownload: () -> Unit,
     onDeleteSurah: (AudioTrack, Int) -> Unit,
-    onDeleteAll: (AudioTrack) -> Unit
+    onDeleteAll: (AudioTrack) -> Unit,
+    reciterSizes: Map<String, Long> = emptyMap(),
+    onDeleteReciterAudio: (String) -> Unit = {},
+    onToggleContinuousPlaylist: (Boolean) -> Unit = {}
 ) {
     val extraColors = LocalQuranColors.current
     var activeTrack by remember { mutableStateOf(AudioTrack.ARABIC) }
@@ -258,14 +262,43 @@ fun AudioManagerScreen(
                             if (activeTrack == AudioTrack.ARABIC) {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(QuranConstants.VERIFIED_RECITERS) { reciter ->
+                                        val sz = reciterSizes[reciter.id] ?: 0L
+                                        val labelText = if (sz > 0L) {
+                                            "${reciter.nameBn} (${QuranText.formatBytes(sz)})"
+                                        } else {
+                                            reciter.nameBn
+                                        }
                                         FilterChip(
                                             selected = reciter.id == preferences.reciterId,
                                             onClick = { onReciterChange(reciter.id) },
-                                            label = { Text(reciter.nameBn, fontFamily = banglaFont, fontSize = 12.sp) }
+                                            label = { Text(labelText, fontFamily = banglaFont, fontSize = 12.sp) }
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(10.dp))
+                                val currentReciterBytes = reciterSizes[preferences.reciterId] ?: 0L
+                                if (currentReciterBytes > 0L) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "এই ক্বারীর অফলাইন অডিও: ${QuranText.formatBytes(currentReciterBytes)}",
+                                            fontFamily = banglaFont,
+                                            fontSize = 12.sp,
+                                            color = extraColors.subText,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = { onDeleteReciterAudio(preferences.reciterId) },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("মুছুন", fontFamily = banglaFont, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
                             } else if (banglaCatalogLoading && banglaCatalog.isEmpty()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -277,15 +310,42 @@ fun AudioManagerScreen(
                                 }
                             }
 
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
+                            ) {
+                                Text(
+                                    text = "একটানা সূরা প্লেলিস্ট (পরের সূরা অটো-প্লে)",
+                                    fontFamily = banglaFont,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = preferences.continuousSurahPlaylist,
+                                    onCheckedChange = onToggleContinuousPlaylist
+                                )
+                            }
+
                             if (downloadState.isDownloading && downloadState.track == activeTrack) {
                                 val progress = if (downloadState.totalFiles > 0) {
                                     downloadState.completedFiles.toFloat() / downloadState.totalFiles.toFloat()
                                 } else 0f
+                                val speedText = if (downloadState.bytesPerSecond > 0L) {
+                                    " · ${QuranText.formatBytes(downloadState.bytesPerSecond)}/s"
+                                } else ""
+                                val etaText = if (downloadState.etaSeconds >= 0L) {
+                                    val m = downloadState.etaSeconds / 60L
+                                    val s = downloadState.etaSeconds % 60L
+                                    if (m > 0L) " · বাকি ~${m}মি ${s}সে" else " · বাকি ~${s}সে"
+                                } else ""
                                 Text(
                                     text = if (activeTrack == AudioTrack.BANGLA && !downloadState.isAllQuran) {
-                                        "সূরা ${QuranText.bnNum(downloadState.activeSurahId)} ডাউনলোড হচ্ছে: ${QuranText.bnNum(downloadState.completedFiles)}%"
+                                        "সূরা ${QuranText.bnNum(downloadState.activeSurahId)}: ${QuranText.bnNum(downloadState.completedFiles)}%$speedText$etaText"
                                     } else {
-                                        "সূরা ${QuranText.bnNum(downloadState.activeSurahId)}: ${QuranText.bnNum(downloadState.completedFiles)}/${QuranText.bnNum(downloadState.totalFiles)}"
+                                        "সূরা ${QuranText.bnNum(downloadState.activeSurahId)}: ${QuranText.bnNum(downloadState.completedFiles)}/${QuranText.bnNum(downloadState.totalFiles)}$speedText$etaText"
                                     },
                                     fontSize = 13.sp,
                                     color = extraColors.accent

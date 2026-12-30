@@ -35,9 +35,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -103,6 +107,10 @@ fun HomeScreen(
     onOpenSurah: (surahId: Int, ayah: Int) -> Unit,
     onOpenTools: () -> Unit = {},
     onOpenWidgetConfig: () -> Unit = {},
+    unreadNotificationsCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onCommitSearchHistory: (String) -> Unit = {},
+    onClearSearchHistory: () -> Unit = {},
     onToast: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -187,6 +195,30 @@ fun HomeScreen(
                                 fontFamily = banglaFont,
                                 fontSize = 11.sp
                             )
+                        }
+                        IconButton(
+                            onClick = onOpenNotifications,
+                            modifier = Modifier.testTag("home_notifications_button")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadNotificationsCount > 0) {
+                                        Badge(containerColor = Color(0xFFD32F2F)) {
+                                            Text(
+                                                text = if (unreadNotificationsCount > 9) "9+" else unreadNotificationsCount.toString(),
+                                                color = Color.White,
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Notifications,
+                                    contentDescription = "নোটিফিকেশন",
+                                    tint = extraColors.headerFg
+                                )
+                            }
                         }
                         IconButton(onClick = onOpenWidgetConfig) {
                             Icon(
@@ -337,6 +369,61 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         if (!isSearching) {
+                            if (preferences.searchHistory.isNotEmpty()) {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                ) {
+                                    item {
+                                        Icon(
+                                            imageVector = Icons.Filled.History,
+                                            contentDescription = "সাম্প্রতিক সার্চ",
+                                            tint = extraColors.subText,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    items(preferences.searchHistory) { past ->
+                                        Surface(
+                                            color = extraColors.badgeBg,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 32.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable { onSearchQueryChange(past) }
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = past,
+                                                    fontFamily = banglaFont,
+                                                    fontSize = 11.sp,
+                                                    color = extraColors.badgeText
+                                                )
+                                            }
+                                        }
+                                    }
+                                    item {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surface,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 32.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable(onClick = onClearSearchHistory)
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Text("মুছুন", fontFamily = banglaFont, fontSize = 11.sp, color = extraColors.subText)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 item {
                                     Surface(
@@ -560,7 +647,10 @@ fun HomeScreen(
                                 arabicFont = arabicFont,
                                 banglaFont = banglaFont,
                                 onClick = if (row.surah > 0) {
-                                    { onOpenSurah(row.surah, row.ayah) }
+                                    {
+                                        if (isSearching) onCommitSearchHistory(trimmedQuery)
+                                        onOpenSurah(row.surah, row.ayah)
+                                    }
                                 } else null
                             )
                         }

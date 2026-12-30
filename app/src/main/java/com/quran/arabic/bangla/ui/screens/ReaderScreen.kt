@@ -18,8 +18,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -227,10 +229,30 @@ fun ReaderScreen(
     val shareChooserTitle = stringResource(R.string.share_label)
     val jumpInvalidMsg = stringResource(R.string.jump_invalid_toast)
 
+    val swipeModifier = if (preferences.swipeToChangeSurah) {
+        Modifier.pointerInput(surah.id) {
+            var totalDrag = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { totalDrag = 0f },
+                onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                onDragEnd = {
+                    when {
+                        totalDrag <= -180f && surah.id < 114 -> onOpenSurah(surah.id + 1, 1)
+                        totalDrag >= 180f && surah.id > 1 -> onOpenSurah(surah.id - 1, 1)
+                    }
+                    totalDrag = 0f
+                }
+            )
+        }
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .then(swipeModifier)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             AnimatedVisibility(visible = !fullScreenMode) {

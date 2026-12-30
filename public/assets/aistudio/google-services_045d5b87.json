@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "626248029315",
+    "project_id": "students-community-bd",
+    "storage_bucket": "students-community-bd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:626248029315:android:e4571d5a31ed11ee7677b6",
+        "android_client_info": {
+          "package_name": "com.quran.arabic.bangla.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "626248029315-cbo3uqkuetuphkc6t5cadcrb1ojd34mu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAi92yAQsolD8WatHziMFckFN3cOlBco98"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "626248029315-cbo3uqkuetuphkc6t5cadcrb1ojd34mu.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

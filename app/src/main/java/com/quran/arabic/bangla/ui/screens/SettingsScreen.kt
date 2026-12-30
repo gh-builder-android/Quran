@@ -45,10 +45,12 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -125,11 +127,16 @@ fun SettingsScreen(
     onOpenReminders: () -> Unit,
     onOpenWidgetConfig: () -> Unit = {},
     onOpenTools: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
+    onOpenDonation: () -> Unit = {},
     onOpenSources: () -> Unit,
     onUse24HourChange: (Boolean) -> Unit = {},
     onUseBanglaDigitsChange: (Boolean) -> Unit = {},
     onHijriOffsetChange: (Int) -> Unit = {},
     onAutoPlayBanglaChange: (Boolean) -> Unit = {},
+    onDailyAyahNotificationChange: (Boolean) -> Unit = {},
+    onContinuousSurahPlaylistChange: (Boolean) -> Unit = {},
+    onSwipeToChangeSurahChange: (Boolean) -> Unit = {},
     onExportBackup: (Uri) -> Unit = {},
     onImportBackup: (Uri) -> Unit = {},
     currentVersionName: String,
@@ -228,6 +235,20 @@ fun SettingsScreen(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsNavCard(
+                        icon = Icons.Filled.VolunteerActivism,
+                        title = "ডোনেশন ও মানবতার পাশে দাঁড়াই",
+                        subtitle = "অসহায় মানুষের পাশে দাঁড়ানোর আমাদের মানবিক বার্তা দেখুন",
+                        onClick = onOpenDonation,
+                        testTag = "open_donation_card"
+                    )
+                    SettingsNavCard(
+                        icon = Icons.Filled.Notifications,
+                        title = "নোটিফিকেশন প্যানেল (ইনবক্স)",
+                        subtitle = "ঘোষণা, বৃহস্পতিবারের বার্তা ও আপডেট নোটিশ পড়ুন বা ডিলিট করুন",
+                        onClick = onOpenNotifications,
+                        testTag = "open_notifications_card"
+                    )
                     SettingsNavCard(
                         icon = Icons.Filled.CloudDownload,
                         title = "অফলাইন সেটআপ গাইড পুনরায় চালু করুন",
@@ -545,6 +566,24 @@ fun SettingsScreen(
                         subtitle = "আরবি সূরা তেলাওয়াত শেষ হলে বাংলা অনুবাদ অডিও চালু হবে",
                         checked = preferences.autoPlayBanglaAfterArabic,
                         onCheckedChange = onAutoPlayBanglaChange
+                    )
+                    SettingsSwitchRow(
+                        title = "একটানা সূরা প্লেলিস্ট (Auto-Next Surah)",
+                        subtitle = "একটি সূরার অডিও শেষ হলে স্বয়ংক্রিয়ভাবে পরবর্তী সূরা শুরু হবে",
+                        checked = preferences.continuousSurahPlaylist,
+                        onCheckedChange = onContinuousSurahPlaylistChange
+                    )
+                    SettingsSwitchRow(
+                        title = "সোয়াইপ করে সূরা পরিবর্তন",
+                        subtitle = "রিডারে ডানে/বামে সোয়াইপ করে আগের বা পরের সূরায় যান",
+                        checked = preferences.swipeToChangeSurah,
+                        onCheckedChange = onSwipeToChangeSurahChange
+                    )
+                    SettingsSwitchRow(
+                        title = "দৈনিক নীরব আয়াত নোটিফিকেশন",
+                        subtitle = "প্রতিদিন সকালে কুরআন থেকে একটি আয়াতের নীরব বিজ্ঞপ্তি",
+                        checked = preferences.dailyAyahNotificationEnabled,
+                        onCheckedChange = onDailyAyahNotificationChange
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text("হিজরি তারিখ সমন্বয় (চাঁদ দেখা অনুযায়ী):", fontSize = 13.sp, color = extraColors.subText)

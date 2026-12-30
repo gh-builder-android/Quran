@@ -12,8 +12,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -68,14 +74,24 @@ import com.quran.arabic.bangla.data.SleepTimerOption
 import com.quran.arabic.bangla.ui.DataLoadState
 import com.quran.arabic.bangla.ui.QuranViewModel
 import com.quran.arabic.bangla.ui.components.MiniAudioBar
+import com.quran.arabic.bangla.notifications.BackgroundWorkScheduler
+import com.quran.arabic.bangla.notifications.NotificationHelper
+import com.quran.arabic.bangla.notifications.PrayerAlertScheduler
+import com.quran.arabic.bangla.notifications.QuranMessagingService
+import com.quran.arabic.bangla.notifications.ThursdayBannerScheduler
 import com.quran.arabic.bangla.ui.screens.AudioManagerScreen
 import com.quran.arabic.bangla.ui.screens.BookmarksScreen
+import com.quran.arabic.bangla.ui.screens.DailyAmalScreen
+import com.quran.arabic.bangla.ui.screens.DonationScreen
 import com.quran.arabic.bangla.ui.screens.HijriCalendarScreen
 import com.quran.arabic.bangla.ui.screens.HomeScreen
 import com.quran.arabic.bangla.ui.screens.KhatamTrackerScreen
+import com.quran.arabic.bangla.ui.screens.MonthlyPrayerCalendarScreen
+import com.quran.arabic.bangla.ui.screens.NotificationsScreen
 import com.quran.arabic.bangla.ui.screens.PrayerQiblaScreen
 import com.quran.arabic.bangla.ui.screens.PrayerWidgetConfigScreen
 import com.quran.arabic.bangla.ui.screens.RabbanaDuasScreen
+import com.quran.arabic.bangla.ui.screens.RamadanScreen
 import com.quran.arabic.bangla.ui.screens.ReaderScreen
 import com.quran.arabic.bangla.ui.screens.ReadingHistoryScreen
 import com.quran.arabic.bangla.ui.screens.RemindersScreen
@@ -114,6 +130,11 @@ private const val ROUTE_HIJRI = "hijri"
 private const val ROUTE_HISTORY = "history"
 private const val ROUTE_WIDGET_CONFIG = "widget_config"
 private const val ROUTE_PRAYER_WIDGET_CONFIG = "prayer_widget_config"
+private const val ROUTE_NOTIFICATIONS = "notifications"
+private const val ROUTE_DONATION = "donation"
+private const val ROUTE_RAMADAN = "ramadan"
+private const val ROUTE_DAILY_AMAL = "daily_amal"
+private const val ROUTE_MONTHLY_CALENDAR = "monthly_calendar"
 
 private data class BottomNavTab(
     val route: String,
@@ -137,6 +158,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NotificationHelper.ensureChannels(this)
+        QuranMessagingService.subscribeDefaultTopic()
+        ThursdayBannerScheduler.scheduleNext(this)
+        ThursdayBannerScheduler.checkCatchUpIfThursday(this)
+        BackgroundWorkScheduler.scheduleAppUpdateCheck(this)
+        PrayerAlertScheduler.scheduleNext(this)
         enableEdgeToEdge()
         consumeOpenSurahExtra(intent)
         setContent {
@@ -154,7 +181,8 @@ class MainActivity : ComponentActivity() {
                 onOpenRouteConsumed = {
                     pendingOpenRoute.value = null
                 },
-                onStatusBarColorChanged = { headerColorArgb ->
+                onStatusBarColorChanged = { headerColorArgb, bgColorArgb ->
+                    window.setBackgroundDrawable(ColorDrawable(bgColorArgb))
                     enableEdgeToEdge(
                         statusBarStyle = SystemBarStyle.dark(headerColorArgb),
                         navigationBarStyle = SystemBarStyle.auto(
@@ -196,17 +224,23 @@ private fun QuranApp(
     pendingOpenRoute: String?,
     onOpenSurahConsumed: () -> Unit,
     onOpenRouteConsumed: () -> Unit,
-    onStatusBarColorChanged: (Int) -> Unit,
+    onStatusBarColorChanged: (headerColorArgb: Int, bgColorArgb: Int) -> Unit,
     viewModel: QuranViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val unreadNotificationsCount by viewModel.unreadNotificationsCount.collectAsStateWithLifecycle()
     val loadState by viewModel.loadState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val bookmarkFilter by viewModel.bookmarkFilter.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchSummary by viewModel.searchSummary.collectAsStateWithLifecycle()
+    val tafsirSearchQuery by viewModel.tafsirSearchQuery.collectAsStateWithLifecycle()
+    val tafsirSearchResults by viewModel.tafsirSearchResults.collectAsStateWithLifecycle()
+    val tafsirSearching by viewModel.tafsirSearching.collectAsStateWithLifecycle()
+    val reciterSizes by viewModel.reciterSizes.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
@@ -239,8 +273,16 @@ private fun QuranApp(
         }
     }
 
+    LaunchedEffect(Unit) {
+        ensureNotificationPermission()
+    }
+
     LaunchedEffect(preferences.themeMode) {
-        onStatusBarColorChanged(paletteFor(preferences.themeMode).extra.headerBg.toArgb())
+        val pal = paletteFor(preferences.themeMode)
+        onStatusBarColorChanged(
+            pal.extra.headerBg.toArgb(),
+            pal.colorScheme.background.toArgb()
+        )
     }
 
     LaunchedEffect(viewModel) {
@@ -330,20 +372,53 @@ private fun QuranApp(
                     }
 
                     LaunchedEffect(pendingOpenRoute) {
-                        if (pendingOpenRoute == ROUTE_PRAYER_QIBLA) {
-                            navController.navigate(ROUTE_PRAYER_QIBLA) { launchSingleTop = true }
-                            onOpenRouteConsumed()
-                        } else if (pendingOpenRoute == ROUTE_PRAYER_WIDGET_CONFIG) {
-                            navController.navigate(ROUTE_PRAYER_WIDGET_CONFIG) { launchSingleTop = true }
+                        val target = pendingOpenRoute
+                        val allowed = setOf(
+                            ROUTE_PRAYER_QIBLA,
+                            ROUTE_PRAYER_WIDGET_CONFIG,
+                            ROUTE_NOTIFICATIONS,
+                            ROUTE_DONATION,
+                            ROUTE_SETTINGS,
+                            ROUTE_RAMADAN,
+                            ROUTE_DAILY_AMAL,
+                            ROUTE_MONTHLY_CALENDAR
+                        )
+                        if (target != null && target in allowed) {
+                            navController.navigate(target) { launchSingleTop = true }
                             onOpenRouteConsumed()
                         }
                     }
 
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = Modifier.weight(1f)) {
+                    val bgColor = MaterialTheme.colorScheme.background
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(bgColor)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(bgColor)
+                        ) {
                             NavHost(
                                 navController = navController,
-                                startDestination = ROUTE_HOME
+                                startDestination = ROUTE_HOME,
+                                modifier = Modifier.background(bgColor),
+                                enterTransition = {
+                                    fadeIn(animationSpec = tween(200)) +
+                                        slideInHorizontally(animationSpec = tween(220)) { (it * 0.06f).toInt() }
+                                },
+                                exitTransition = {
+                                    fadeOut(animationSpec = tween(160))
+                                },
+                                popEnterTransition = {
+                                    fadeIn(animationSpec = tween(180)) +
+                                        slideInHorizontally(animationSpec = tween(200)) { -(it * 0.05f).toInt() }
+                                },
+                                popExitTransition = {
+                                    fadeOut(animationSpec = tween(160)) +
+                                        slideOutHorizontally(animationSpec = tween(200)) { (it * 0.06f).toInt() }
+                                }
                             ) {
                                 composable(ROUTE_HOME) {
                                     val displayedRows = remember(state.surahs, selectedTab, searchQuery, searchSummary) {
@@ -370,6 +445,12 @@ private fun QuranApp(
                                         onOpenWidgetConfig = {
                                             navController.navigate(ROUTE_WIDGET_CONFIG) { launchSingleTop = true }
                                         },
+                                        unreadNotificationsCount = unreadNotificationsCount,
+                                        onOpenNotifications = {
+                                            navController.navigate(ROUTE_NOTIFICATIONS) { launchSingleTop = true }
+                                        },
+                                        onCommitSearchHistory = viewModel::addSearchHistory,
+                                        onClearSearchHistory = viewModel::clearSearchHistory,
                                         onToast = viewModel::emitToast
                                     )
                                 }
@@ -386,7 +467,14 @@ private fun QuranApp(
                                         onDisplayModeChange = viewModel::setTafsirDisplayMode,
                                         onDownloadEdition = viewModel::downloadTafsirEdition,
                                         onCancelDownload = viewModel::cancelTafsirDownload,
-                                        onDeleteEdition = viewModel::deleteTafsirEdition
+                                        onDeleteEdition = viewModel::deleteTafsirEdition,
+                                        searchQuery = tafsirSearchQuery,
+                                        searchResults = tafsirSearchResults,
+                                        isSearching = tafsirSearching,
+                                        onSearchQueryChange = viewModel::updateTafsirSearchQuery,
+                                        onOpenAyah = { sId, aNum ->
+                                            navController.navigate("reader/$sId/$aNum") { launchSingleTop = true }
+                                        }
                                     )
                                 }
 
@@ -414,7 +502,10 @@ private fun QuranApp(
                                         onDownloadAll = viewModel::downloadAllQuranAudio,
                                         onCancelDownload = viewModel::cancelDownload,
                                         onDeleteSurah = viewModel::deleteSurahAudio,
-                                        onDeleteAll = viewModel::deleteAllAudio
+                                        onDeleteAll = viewModel::deleteAllAudio,
+                                        reciterSizes = reciterSizes,
+                                        onDeleteReciterAudio = viewModel::deleteReciterAudio,
+                                        onToggleContinuousPlaylist = viewModel::setContinuousSurahPlaylist
                                     )
                                 }
 
@@ -476,6 +567,12 @@ private fun QuranApp(
                                         onOpenTools = {
                                             navController.navigate(ROUTE_TOOLS) { launchSingleTop = true }
                                         },
+                                        onOpenNotifications = {
+                                            navController.navigate(ROUTE_NOTIFICATIONS) { launchSingleTop = true }
+                                        },
+                                        onOpenDonation = {
+                                            navController.navigate(ROUTE_DONATION) { launchSingleTop = true }
+                                        },
                                         onOpenSources = {
                                             viewModel.loadLicenses()
                                             navController.navigate(ROUTE_SOURCES)
@@ -484,6 +581,12 @@ private fun QuranApp(
                                         onUseBanglaDigitsChange = viewModel::setUseBanglaDigits,
                                         onHijriOffsetChange = viewModel::setHijriOffsetDays,
                                         onAutoPlayBanglaChange = viewModel::setAutoPlayBanglaAfterArabic,
+                                        onDailyAyahNotificationChange = { enabled ->
+                                            if (enabled) ensureNotificationPermission()
+                                            viewModel.setDailyAyahNotificationEnabled(enabled)
+                                        },
+                                        onContinuousSurahPlaylistChange = viewModel::setContinuousSurahPlaylist,
+                                        onSwipeToChangeSurahChange = viewModel::setSwipeToChangeSurah,
                                         onExportBackup = viewModel::exportBackup,
                                         onImportBackup = viewModel::importBackup,
                                         currentVersionName = viewModel.currentVersionName,
@@ -541,7 +644,10 @@ private fun QuranApp(
                                         onDownloadAll = viewModel::downloadAllQuranAudio,
                                         onCancelDownload = viewModel::cancelDownload,
                                         onDeleteSurah = viewModel::deleteSurahAudio,
-                                        onDeleteAll = viewModel::deleteAllAudio
+                                        onDeleteAll = viewModel::deleteAllAudio,
+                                        reciterSizes = reciterSizes,
+                                        onDeleteReciterAudio = viewModel::deleteReciterAudio,
+                                        onToggleContinuousPlaylist = viewModel::setContinuousSurahPlaylist
                                     )
                                 }
 
@@ -639,7 +745,11 @@ private fun QuranApp(
                                         onOpenReminders = {
                                             ensureNotificationPermission()
                                             navController.navigate(ROUTE_REMINDERS) { launchSingleTop = true }
-                                        }
+                                        },
+                                        onOpenNotifications = { navController.navigate(ROUTE_NOTIFICATIONS) { launchSingleTop = true } },
+                                        onOpenRamadan = { navController.navigate(ROUTE_RAMADAN) { launchSingleTop = true } },
+                                        onOpenDailyAmal = { navController.navigate(ROUTE_DAILY_AMAL) { launchSingleTop = true } },
+                                        onOpenMonthlyCalendar = { navController.navigate(ROUTE_MONTHLY_CALENDAR) { launchSingleTop = true } }
                                     )
                                 }
 
@@ -651,6 +761,13 @@ private fun QuranApp(
                                         onSelectLocation = viewModel::setPrayerLocation,
                                         onSelectMethod = viewModel::setPrayerMethod,
                                         onToggleHanafi = viewModel::setPrayerAsrHanafi,
+                                        onTogglePrayerAlert = { id ->
+                                            ensureNotificationPermission()
+                                            viewModel.togglePrayerAlert(id)
+                                        },
+                                        onOpenMonthlyCalendar = {
+                                            navController.navigate(ROUTE_MONTHLY_CALENDAR) { launchSingleTop = true }
+                                        },
                                         onOpenPrayerWidgetConfig = {
                                             navController.navigate(ROUTE_PRAYER_WIDGET_CONFIG) { launchSingleTop = true }
                                         },
@@ -760,6 +877,67 @@ private fun QuranApp(
                                             viewModel.savePrayerWidgetConfig(cfg)
                                             navController.popBackStack()
                                         }
+                                    )
+                                }
+
+                                composable(ROUTE_NOTIFICATIONS) {
+                                    NotificationsScreen(
+                                        notifications = notifications,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onMarkAllRead = viewModel::markAllNotificationsRead,
+                                        onDeleteOne = viewModel::deleteNotification,
+                                        onClearAll = viewModel::clearAllNotifications,
+                                        onOpenAyah = { sId, aNum ->
+                                            navController.navigate("reader/$sId/$aNum") { launchSingleTop = true }
+                                        },
+                                        onOpenUpdates = {
+                                            viewModel.checkForUpdates()
+                                            navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_DONATION) {
+                                    DonationScreen(
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
+
+                                composable(ROUTE_RAMADAN) {
+                                    RamadanScreen(
+                                        surahs = state.surahs,
+                                        preferences = preferences,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onToggleFastedDay = viewModel::toggleRamadanDay,
+                                        onResetChecklist = viewModel::resetRamadanDays,
+                                        onOpenAyah = { sId, aNum ->
+                                            navController.navigate("reader/$sId/$aNum") { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_DAILY_AMAL) {
+                                    DailyAmalScreen(
+                                        preferences = preferences,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onToggleAmal = viewModel::toggleDailyAmal,
+                                        onResetToday = viewModel::resetDailyAmal,
+                                        onOpenSurah = { sId, aNum ->
+                                            navController.navigate("reader/$sId/$aNum") { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_MONTHLY_CALENDAR) {
+                                    MonthlyPrayerCalendarScreen(
+                                        preferences = preferences,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() }
                                     )
                                 }
                             }

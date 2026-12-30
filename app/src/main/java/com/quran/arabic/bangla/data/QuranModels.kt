@@ -217,7 +217,25 @@ data class UserPreferences(
     val prayerLon: Double = 90.4125,
     val prayerCityLabel: String = "ঢাকা",
     val prayerMethodId: String = "karachi",
-    val prayerAsrHanafi: Boolean = true
+    val prayerAsrHanafi: Boolean = true,
+    // Alerts, Ramadan, Daily Amal & Reader/Search UX
+    val enabledPrayerAlerts: Set<String> = emptySet(),
+    val dailyAyahNotificationEnabled: Boolean = false,
+    val ramadanFastedDays: Set<Int> = emptySet(),
+    val dailyAmalDoneIds: Set<String> = emptySet(),
+    val dailyAmalDateKey: String = "",
+    val continuousSurahPlaylist: Boolean = false,
+    val swipeToChangeSurah: Boolean = true,
+    val searchHistory: List<String> = emptyList()
+)
+
+@Immutable
+data class TafsirSearchResult(
+    val slug: String,
+    val editionNameBn: String,
+    val surahId: Int,
+    val ayahNum: Int,
+    val snippet: String
 )
 
 @Immutable
@@ -241,7 +259,9 @@ data class DownloadState(
     val activeSurahId: Int = 0,
     val isAllQuran: Boolean = false,
     val completedFiles: Int = 0,
-    val totalFiles: Int = 0
+    val totalFiles: Int = 0,
+    val bytesPerSecond: Long = 0L,
+    val etaSeconds: Long = -1L
 )
 
 @Immutable
