@@ -1181,16 +1181,14 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         updateJob = viewModelScope.launch {
             try {
                 val release = UpdateChecker.fetchLatestRelease()
-                if (release.versionName.equals("latest", ignoreCase = true) ||
-                    UpdateChecker.isNewerVersion(release.versionName, currentVersionName)
-                ) {
+                if (UpdateChecker.isNewerVersion(release.versionName, currentVersionName)) {
                     _updateState.value = AppUpdateState.UpdateAvailable(currentVersionName, release)
                 } else {
                     _updateState.value = AppUpdateState.UpToDate(currentVersionName, release)
                 }
             } catch (e: Exception) {
                 _updateState.value = AppUpdateState.Error(
-                    e.message ?: "আপডেট চেক করা যায়নি। সরাসরি ডাউনলোড বোতামে চাপ দিন।"
+                    e.message ?: "আপডেট চেক করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"
                 )
             }
         }

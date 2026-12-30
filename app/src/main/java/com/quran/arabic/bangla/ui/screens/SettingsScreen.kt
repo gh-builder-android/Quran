@@ -866,7 +866,7 @@ private fun UpdateStatusDialog(
                                 tint = extraColors.accent
                             )
                             Text(
-                                text = "বর্তমান ভার্সন: v${state.currentVersion}\nচাইলে এখনই সর্বশেষ প্রকাশিত APK পুনরায় ডাউনলোড করতে পারেন।",
+                                text = "বর্তমান ভার্সন: v${state.currentVersion}\nকোনো নতুন আপডেট নেই।",
                                 fontFamily = banglaFont,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp
@@ -992,27 +992,8 @@ private fun UpdateStatusDialog(
                 }
 
                 is AppUpdateState.Error -> {
-                    Button(
-                        onClick = onDownloadLatest,
-                        modifier = Modifier.testTag("update_direct_download_button")
-                    ) {
-                        Text("সরাসরি ডাউনলোড", fontFamily = banglaFont)
-                    }
-                }
-
-                is AppUpdateState.UpToDate -> {
-                    Button(
-                        onClick = {
-                            val rel = state.latestRelease
-                            if (rel != null && !rel.apkUrl.isNullOrBlank()) {
-                                onDownload(rel)
-                            } else {
-                                onDownloadLatest()
-                            }
-                        },
-                        modifier = Modifier.testTag("update_redownload_latest_button")
-                    ) {
-                        Text("লেটেস্ট APK ডাউনলোড", fontFamily = banglaFont)
+                    Button(onClick = onRetry) {
+                        Text("পুনরায় চেষ্টা", fontFamily = banglaFont)
                     }
                 }
 
@@ -1025,12 +1006,6 @@ private fun UpdateStatusDialog(
                 is AppUpdateState.Downloading -> {
                     TextButton(onClick = onDismiss) {
                         Text("বাতিল", fontFamily = banglaFont)
-                    }
-                }
-
-                is AppUpdateState.Error -> {
-                    TextButton(onClick = onRetry) {
-                        Text("পুনরায় চেষ্টা", fontFamily = banglaFont)
                     }
                 }
 
