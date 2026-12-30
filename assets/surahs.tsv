@@ -1,0 +1,114 @@
+1	الفاتحة	আল ফাতিহা	Al-Fatihah	সূচনা	meccan	7
+2	البقرة	আল বাকারা	Al-Baqarah	বকনা-বাছুর	medinan	286
+3	آل عمران	আল ইমরান	Ali 'Imran	ইমরানের পরিবার	medinan	200
+4	النساء	আন নিসা	An-Nisa	নারী	medinan	176
+5	المائدة	আল মায়িদাহ	Al-Ma'idah	খাদ্য পরিবেশিত টেবিল	medinan	120
+6	الأنعام	আল আনআম	Al-An'am	গৃহপালিত পশু	meccan	165
+7	الأعراف	আল আরাফ	Al-A'raf	উচু স্থানসমূহ	meccan	206
+8	الأنفال	আল আনফাল	Al-Anfal	আল আনফাল	medinan	75
+9	التوبة	আত তাওবাহ্	At-Tawbah	অনুশোচনা	medinan	129
+10	يونس	ইউনুস	Yunus	নবী ইউনুস	meccan	109
+11	هود	হুদ	Hud	নবী হুদ	meccan	123
+12	يوسف	ইউসুফ	Yusuf	নবী ইউসুফ	meccan	111
+13	الرعد	আর রা'দ	Ar-Ra'd	বজ্রপাত	medinan	43
+14	ابراهيم	ইব্রাহীম	Ibrahim	নবী ইব্রাহীম	meccan	52
+15	الحجر	আল হিজর	Al-Hijr	পাথুরে পাহাড়	meccan	99
+16	النحل	আন নাহল	An-Nahl	মৌমাছি	meccan	128
+17	الإسراء	বনী-ইসরাঈল	Al-Isra	ইহুদী জাতি	meccan	111
+18	الكهف	আল কাহাফ	Al-Kahf	গুহা	meccan	110
+19	مريم	মারইয়াম	Maryam	মারইয়াম (ঈসা নবীর মা)	meccan	98
+20	طه	ত্বোয়াহ	Taha	ত্বোয়া-হা	meccan	135
+21	الأنبياء	আল আম্বিয়া	Al-Anbya	নবীগণ	meccan	112
+22	الحج	আল হাজ্জ্ব	Al-Hajj	হজ্জ	medinan	78
+23	المؤمنون	আল মুমিনূন	Al-Mu'minun	মুমিনগণ	meccan	118
+24	النور	আন নূর	An-Nur	আলো	medinan	64
+25	الفرقان	আল ফুরকান	Al-Furqan	সত্য মিথ্যার পার্থক্য নির্ধারণকারী গ্রন্থ	meccan	77
+26	الشعراء	আশ শুআরা	Ash-Shu'ara	কবিগণ	meccan	227
+27	النمل	আন নম্‌ল	An-Naml	পিপীলিকা	meccan	93
+28	القصص	আল কাসাস	Al-Qasas	কাহিনী	meccan	88
+29	العنكبوت	আল আনকাবুত	Al-'Ankabut	মাকড়শা	meccan	69
+30	الروم	আর রুম	Ar-Rum	রোমান জাতি	meccan	60
+31	لقمان	লোকমান	Luqman	একজন জ্ঞানী ব্যাক্তি	meccan	34
+32	السجدة	আস সেজদাহ্‌	As-Sajdah	সিজদা	meccan	30
+33	الأحزاب	আল আহ্‌যাব	Al-Ahzab	জোট	medinan	73
+34	سبإ	সাবা	Saba	রানী সাবা/শেবা	meccan	54
+35	فاطر	ফাতির	Fatir	আদি স্রষ্টা	meccan	45
+36	يس	ইয়াসীন	Ya-Sin	ইয়াসীন	meccan	83
+37	الصافات	আস ছাফ্‌ফাত	As-Saffat	সারি বদ্ধ ভাবে দাঁড়ানো	meccan	182
+38	ص	ছোয়াদ	Sad	আরবি বর্ণ	meccan	88
+39	الزمر	আয্‌-যুমার	Az-Zumar	দলবদ্ধ জনতা	meccan	75
+40	غافر	আল মু'মিন 	Ghafir	বিশ্বাসী	meccan	85
+41	فصلت	হা-মীম সেজদাহ্	Fussilat	সুস্পষ্ট বিবরণ	meccan	54
+42	الشورى	আশ্‌-শূরা	Ash-Shuraa	পরামর্শ	meccan	53
+43	الزخرف	আয্‌-যুখরুফ	Az-Zukhruf	সোনাদানা	meccan	89
+44	الدخان	আদ-দোখান	Ad-Dukhan	ধোঁয়া	meccan	59
+45	الجاثية	আল জাসিয়াহ	Al-Jathiyah	নতজানু	meccan	37
+46	الأحقاف	আল আহ্‌কাফ	Al-Ahqaf	বালুর পাহাড়	meccan	35
+47	محمد	মুহাম্মাদ	Muhammad	নবী মুহাম্মাদ	medinan	38
+48	الفتح	আল ফাত্‌হ	Al-Fath	বিজয়,মক্কা বিজয়	medinan	29
+49	الحجرات	আল হুজরাত	Al-Hujurat	বাসগৃহসমুহ	medinan	18
+50	ق	ক্বাফ	Qaf	ক্বাফ	meccan	45
+51	الذاريات	আয-যারিয়াত	Adh-Dhariyat	বিক্ষেপকারী বাতাস	meccan	60
+52	الطور	আত্ব তূর	At-Tur	পাহাড়	meccan	49
+53	النجم	আন-নাজম	An-Najm	তারা	meccan	62
+54	القمر	আল ক্বামার	Al-Qamar	চন্দ্র	meccan	55
+55	الرحمن	আর রহমান	Ar-Rahman	পরম করুণাময়	medinan	78
+56	الواقعة	আল ওয়াক্বিয়াহ্‌	Al-Waqi'ah	নিশ্চিত ঘটনা	meccan	96
+57	الحديد	আল হাদীদ	Al-Hadid	লোহা	medinan	29
+58	المجادلة	আল মুজাদালাহ্‌	Al-Mujadila	অনুযোগকারিণী	medinan	22
+59	الحشر	আল হাশ্‌র	Al-Hashr	সমাবেশ	medinan	24
+60	الممتحنة	আল মুম্‌তাহিনাহ্‌	Al-Mumtahanah	নারী,যাকে পরীক্ষা করা হবে	medinan	13
+61	الصف	আস সাফ	As-Saf	সারবন্দী সৈন্যদল	medinan	14
+62	الجمعة	আল জুমুআহ	Al-Jumu'ah	সম্মেলন/শুক্রবার	medinan	11
+63	المنافقون	আল মুনাফিকূন	Al-Munafiqun	কপট বিশ্বাসীগণ	medinan	11
+64	التغابن	আত তাগাবুন	At-Taghabun	মোহ অপসারণ	medinan	18
+65	الطلاق	আত ত্বালাক	At-Talaq	তালাক	medinan	12
+66	التحريم	আত তাহরীম	At-Tahrim	নিষিদ্ধকরণ	medinan	12
+67	الملك	আল মুল্‌ক	Al-Mulk	সার্বভৌম কতৃত্ব	meccan	30
+68	القلم	আল ক্বলম	Al-Qalam	কলম	meccan	52
+69	الحاقة	আল হাক্কাহ	Al-Haqqah	নিশ্চিত সত্য	meccan	52
+70	المعارج	আল মাআরিজ	Al-Ma'arij	উন্নয়নের সোপান	meccan	44
+71	نوح	নূহ	Nuh	নবী নূহ	meccan	28
+72	الجن	আল জ্বিন	Al-Jinn	জ্বিন সম্প্রদায়	meccan	28
+73	المزمل	আল মুয্‌যাম্মিল	Al-Muzzammil	বস্ত্রাচ্ছাদনকারী	meccan	20
+74	المدثر	আল মুদ্দাস্‌সির	Al-Muddaththir	পোশাক পরিহিত	meccan	56
+75	القيامة	আল ক্বিয়ামাহ্‌	Al-Qiyamah	পুনরত্থান	meccan	40
+76	الانسان	আদ দাহ্‌র	Al-Insan	মানুষ	medinan	31
+77	المرسلات	আল মুরসালাত 	Al-Mursalat	প্রেরিত পুরুষগণ	meccan	50
+78	النبإ	আন্‌ নাবা	An-Naba	মহাসংবাদ	meccan	40
+79	النازعات	আন নাযিয়াত	An-Nazi'at	প্রচেষ্টাকারী	meccan	46
+80	عبس	আবাসা	'Abasa	তিনি ভ্রুকুটি করলেন	meccan	42
+81	التكوير	আত তাক্‌ভীর	At-Takwir	অন্ধকারাচ্ছন্ন	meccan	29
+82	الإنفطار	আল ইন্‌ফিতার	Al-Infitar	বিদীর্ণ করা	meccan	19
+83	المطففين	আত মুত্বাফ্‌ফিফীন	Al-Mutaffifin	প্রতারণা করা	meccan	36
+84	الإنشقاق	আল ইন্‌শিকাক	Al-Inshiqaq	খন্ড-বিখন্ড করণ	meccan	25
+85	البروج	আল বুরুজ	Al-Buruj	নক্ষত্রপুন্জ	meccan	22
+86	الطارق	আত তারিক্ব	At-Tariq	রাতের আগন্তুক	meccan	17
+87	الأعلى	আল আ'লা	Al-A'la	সর্বোন্নত	meccan	19
+88	الغاشية	আল গাশিয়াহ্‌	Al-Ghashiyah	আল গাশিয়াহ্‌ 	meccan	26
+89	الفجر	আল ফাজ্‌র	Al-Fajr	ভোরবেলা	meccan	30
+90	البلد	আল বালাদ	Al-Balad	নগর	meccan	20
+91	الشمس	আশ শামস	Ash-Shams	সূর্য	meccan	15
+92	الليل	আল লাইল	Al-Layl	রাত্রি	meccan	21
+93	الضحى	আদ দুহা	Ad-Duhaa	পূর্বান্হের সুর্যকিরণ	meccan	11
+94	الشرح	আল ইনশিরাহ	Ash-Sharh	বক্ষ প্রশস্তকরণ	meccan	8
+95	التين	আত ত্বীন	At-Tin	ডুমুর	meccan	8
+96	العلق	আল আলাক	Al-'Alaq	রক্তপিন্ড	meccan	19
+97	القدر	আল ক্বাদর	Al-Qadr	মহিমান্বিত	meccan	5
+98	البينة	আল বাইয়্যিনাহ	Al-Bayyinah	সুস্পষ্ট প্রমাণ	medinan	8
+99	الزلزلة	আল যিল্‌যাল	Az-Zalzalah	ভূমিকম্প	medinan	8
+100	العاديات	আল আদিয়াত	Al-'Adiyat	অভিযানকারী	meccan	11
+101	القارعة	আল ক্বারিয়াহ্‌	Al-Qari'ah	মহাসংকট	meccan	11
+102	التكاثر	আত তাকাসুর	At-Takathur	প্রাচুর্যের প্রতিযোগিতা	meccan	8
+103	العصر	আল আছর	Al-'Asr	সময়	meccan	3
+104	الهمزة	আল হুমাযাহ	Al-Humazah	পরনিন্দাকারী	meccan	9
+105	الفيل	আল ফীল	Al-Fil	হাতি	meccan	5
+106	قريش	কুরাইশ	Quraysh	কুরাইশ গোত্র	meccan	4
+107	الماعون	আল মাঊন	Al-Ma'un	সাহায্য-সহায়তা	meccan	7
+108	الكوثر	আল কাওসার	Al-Kawthar	প্রাচুর্য	meccan	3
+109	الكافرون	আল কাফিরুন	Al-Kafirun	অবিশ্বাসী গোষ্ঠী	meccan	6
+110	النصر	আন নাসর	An-Nasr	স্বর্গীয় সাহায্য	medinan	3
+111	المسد	আল লাহাব 	Al-Masad	জ্বলন্ত অংগার	meccan	5
+112	الإخلاص	আল ইখলাস	Al-Ikhlas	একত্ব	meccan	4
+113	الفلق	আল ফালাক	Al-Falaq	নিশিভোর	meccan	5
+114	الناس	আন নাস	An-Nas	মানবজাতি	meccan	6
