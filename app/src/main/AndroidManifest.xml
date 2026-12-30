@@ -119,11 +119,6 @@
         </service>
 
         <receiver
-            android:name=".notifications.ThursdayBannerReceiver"
-            android:enabled="true"
-            android:exported="false" />
-
-        <receiver
             android:name=".notifications.PrayerAlertReceiver"
             android:enabled="true"
             android:exported="false" />

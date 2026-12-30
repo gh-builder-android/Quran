@@ -14,6 +14,8 @@ class QuranMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val data = message.data
+        if (data["type"] == "thursday_humanity") return
+
         val title = data["title"]?.takeIf { it.isNotBlank() }
             ?: message.notification?.title?.takeIf { it.isNotBlank() }
             ?: "কুরআন অ্যাপ বিজ্ঞপ্তি"
@@ -23,9 +25,10 @@ class QuranMessagingService : FirebaseMessagingService() {
         val imageUrl = data["image_url"]?.takeIf { it.isNotBlank() }
             ?: message.notification?.imageUrl?.toString()?.takeIf { it.isNotBlank() }
         val linkUrl = data["link_url"]?.takeIf { it.isNotBlank() }
+        val timestampMs = data["sent_at"]?.toLongOrNull() ?: System.currentTimeMillis()
         val notifId = data["id"]?.takeIf { it.isNotBlank() }
             ?: message.messageId
-            ?: "fcm_${System.currentTimeMillis()}"
+            ?: "fcm_$timestampMs"
         val openSurah = data["open_surah"]?.toIntOrNull() ?: 0
         val openAyah = data["open_ayah"]?.toIntOrNull() ?: 0
         val type = NotificationType.fromId(data["type"])
@@ -41,7 +44,7 @@ class QuranMessagingService : FirebaseMessagingService() {
                 linkUrl = linkUrl,
                 openSurah = openSurah,
                 openAyah = openAyah,
-                timestampMs = System.currentTimeMillis()
+                timestampMs = timestampMs
             )
         )
 

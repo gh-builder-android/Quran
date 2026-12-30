@@ -5,7 +5,6 @@ import org.json.JSONObject
 
 enum class NotificationType(val id: String, val labelBn: String) {
     CUSTOM("custom", "ঘোষণা"),
-    THURSDAY_HUMANITY("thursday_humanity", "মানবতার বার্তা"),
     APP_UPDATE("app_update", "অ্যাপ আপডেট"),
     DAILY_AYAH("daily_ayah", "দৈনিক আয়াত");
 

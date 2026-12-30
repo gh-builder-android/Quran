@@ -75,10 +75,12 @@ import com.quran.arabic.bangla.ui.DataLoadState
 import com.quran.arabic.bangla.ui.QuranViewModel
 import com.quran.arabic.bangla.ui.components.MiniAudioBar
 import com.quran.arabic.bangla.notifications.BackgroundWorkScheduler
+import com.quran.arabic.bangla.notifications.InboxNotification
 import com.quran.arabic.bangla.notifications.NotificationHelper
+import com.quran.arabic.bangla.notifications.NotificationStoreHolder
+import com.quran.arabic.bangla.notifications.NotificationType
 import com.quran.arabic.bangla.notifications.PrayerAlertScheduler
 import com.quran.arabic.bangla.notifications.QuranMessagingService
-import com.quran.arabic.bangla.notifications.ThursdayBannerScheduler
 import com.quran.arabic.bangla.ui.screens.AudioManagerScreen
 import com.quran.arabic.bangla.ui.screens.BookmarksScreen
 import com.quran.arabic.bangla.ui.screens.DailyAmalScreen
@@ -160,8 +162,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         NotificationHelper.ensureChannels(this)
         QuranMessagingService.subscribeDefaultTopic()
-        ThursdayBannerScheduler.scheduleNext(this)
-        ThursdayBannerScheduler.checkCatchUpIfThursday(this)
+        cancelLegacyThursdayAlarm()
         BackgroundWorkScheduler.scheduleAppUpdateCheck(this)
         PrayerAlertScheduler.scheduleNext(this)
         enableEdgeToEdge()
@@ -201,15 +202,81 @@ class MainActivity : ComponentActivity() {
         consumeOpenSurahExtra(intent)
     }
 
+    private fun cancelLegacyThursdayAlarm() {
+        try {
+            val legacyIntent = Intent().setClassName(
+                this,
+                "com.quran.arabic.bangla.notifications.ThursdayBannerReceiver"
+            )
+            val legacyPi = android.app.PendingIntent.getBroadcast(
+                this,
+                8804,
+                legacyIntent,
+                android.app.PendingIntent.FLAG_NO_CREATE or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            if (legacyPi != null) {
+                (getSystemService(ALARM_SERVICE) as android.app.AlarmManager).cancel(legacyPi)
+                legacyPi.cancel()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun consumeOpenSurahExtra(intent: Intent?) {
-        val surahId = intent?.getIntExtra("open_surah_id", 0) ?: 0
+        if (intent == null) return
+
+        // Defensive fallback: if an FCM message with a `notification` block was tapped
+        // from the system tray (e.g., sent directly from Firebase Console), save its data
+        // extras into the in-app Notification Panel before clearing them.
+        val fcmTitle = intent.getStringExtra("title")?.trim()
+        val fcmBody = intent.getStringExtra("body")?.trim()
+        val fcmTypeRaw = intent.getStringExtra("type")
+        val fcmMsgId = intent.getStringExtra("id")?.takeIf { it.isNotBlank() }
+            ?: intent.getStringExtra("google.message_id")?.takeIf { it.isNotBlank() }
+        val hasFcmPayload = !fcmTitle.isNullOrBlank() &&
+            (!fcmBody.isNullOrBlank() || intent.hasExtra("google.message_id"))
+        if (hasFcmPayload && fcmTypeRaw != "thursday_humanity") {
+            val type = NotificationType.fromId(fcmTypeRaw)
+            val openSurah = intent.getStringExtra("open_surah")?.toIntOrNull()
+                ?: intent.getIntExtra("open_surah", 0)
+            val openAyah = intent.getStringExtra("open_ayah")?.toIntOrNull()
+                ?: intent.getIntExtra("open_ayah", 0)
+            val sentAt = intent.getStringExtra("sent_at")?.toLongOrNull()
+                ?: System.currentTimeMillis()
+            val notifId = fcmMsgId ?: "fcm_tap_$sentAt"
+            NotificationStoreHolder.get(applicationContext).add(
+                InboxNotification(
+                    id = notifId,
+                    type = type,
+                    title = fcmTitle!!,
+                    bodyMarkdown = fcmBody.orEmpty(),
+                    imageUrl = intent.getStringExtra("image_url")?.takeIf { it.isNotBlank() },
+                    linkUrl = intent.getStringExtra("link_url")?.takeIf { it.isNotBlank() },
+                    openSurah = openSurah,
+                    openAyah = openAyah,
+                    timestampMs = sentAt
+                )
+            )
+            if (openSurah in 1..114) {
+                pendingOpenSurahId.intValue = openSurah
+                pendingOpenAyahNum.intValue = openAyah.coerceAtLeast(1)
+            } else if (intent.getStringExtra("open_route").isNullOrBlank()) {
+                pendingOpenRoute.value = if (type == NotificationType.APP_UPDATE) ROUTE_SETTINGS else ROUTE_NOTIFICATIONS
+            }
+            listOf(
+                "title", "body", "type", "id", "image_url", "link_url",
+                "open_surah", "open_ayah", "sent_at", "google.message_id"
+            ).forEach { intent.removeExtra(it) }
+        }
+
+        val surahId = intent.getIntExtra("open_surah_id", 0)
         if (surahId in 1..114) {
             pendingOpenSurahId.intValue = surahId
-            pendingOpenAyahNum.intValue = (intent?.getIntExtra("open_ayah_num", 1) ?: 1).coerceAtLeast(1)
-            intent?.removeExtra("open_surah_id")
-            intent?.removeExtra("open_ayah_num")
+            pendingOpenAyahNum.intValue = intent.getIntExtra("open_ayah_num", 1).coerceAtLeast(1)
+            intent.removeExtra("open_surah_id")
+            intent.removeExtra("open_ayah_num")
         }
-        val route = intent?.getStringExtra("open_route")
+        val route = intent.getStringExtra("open_route")
         if (!route.isNullOrBlank()) {
             pendingOpenRoute.value = route
             intent.removeExtra("open_route")

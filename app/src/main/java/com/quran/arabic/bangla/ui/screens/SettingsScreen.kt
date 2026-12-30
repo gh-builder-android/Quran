@@ -245,7 +245,7 @@ fun SettingsScreen(
                     SettingsNavCard(
                         icon = Icons.Filled.Notifications,
                         title = "নোটিফিকেশন প্যানেল (ইনবক্স)",
-                        subtitle = "ঘোষণা, বৃহস্পতিবারের বার্তা ও আপডেট নোটিশ পড়ুন বা ডিলিট করুন",
+                        subtitle = "ঘোষণা, দৈনিক আয়াত ও আপডেট নোটিশ পড়ুন বা ডিলিট করুন",
                         onClick = onOpenNotifications,
                         testTag = "open_notifications_card"
                     )

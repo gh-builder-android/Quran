@@ -20,20 +20,22 @@ import java.net.URL
 
 object NotificationHelper {
     const val CHANNEL_ANNOUNCEMENTS = "quran_announcements"
-    const val CHANNEL_HUMANITY = "quran_humanity"
     const val CHANNEL_UPDATES = "quran_updates"
     const val CHANNEL_PRAYER = "quran_prayer"
     const val CHANNEL_DAILY_AYAH = "quran_daily_ayah"
+    private const val LEGACY_CHANNEL_HUMANITY = "quran_humanity"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // Remove legacy Thursday humanity channel if present from earlier app version
+        try {
+            mgr.deleteNotificationChannel(LEGACY_CHANNEL_HUMANITY)
+        } catch (_: Exception) {
+        }
         val channels = listOf(
             NotificationChannel(CHANNEL_ANNOUNCEMENTS, "ঘোষণা ও আপডেট বার্তা", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "কাস্টম ঘোষণা ও গুরুত্বপূর্ণ বার্তা"
-            },
-            NotificationChannel(CHANNEL_HUMANITY, "বৃহস্পতিবারের মানবতার বার্তা", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "প্রতি বৃহস্পতিবার মানবিক সহায়তার স্বয়ংক্রিয় ব্যানার বার্তা"
             },
             NotificationChannel(CHANNEL_UPDATES, "অ্যাপ আপডেট", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "নতুন ভার্সন প্রকাশিত হলে জানানো হয়"
@@ -71,17 +73,31 @@ object NotificationHelper {
             .trim()
     }
 
+    /** Downloads and safely downsamples a banner image to max 1080px wide to avoid Binder/OOM failures. */
     fun downloadBitmap(urlString: String?): Bitmap? {
         if (urlString.isNullOrBlank()) return null
+        val trimmed = urlString.trim()
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return null
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            conn = (URL(trimmed).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 12_000
                 instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Quran-Android-App")
+                setRequestProperty("Accept", "image/*")
             }
             if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                val bytes = conn.inputStream.use { it.readBytes() }
+                if (bytes.isEmpty()) return null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 1080 || bounds.outHeight / sample > 1080) {
+                    sample *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
             } else null
         } catch (_: Exception) {
             null
@@ -122,11 +138,13 @@ object NotificationHelper {
 
         val plainBody = stripMarkdownForTray(bodyMarkdown)
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_quran)
             .setContentTitle(title)
             .setContentText(plainBody)
             .setAutoCancel(true)
             .setContentIntent(pi)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
 
         if (bannerBitmap != null) {
@@ -134,6 +152,7 @@ object NotificationHelper {
             builder.setStyle(
                 NotificationCompat.BigPictureStyle()
                     .bigPicture(bannerBitmap)
+                    .bigLargeIcon(null as Bitmap?)
                     .setSummaryText(plainBody)
                     .setBigContentTitle(title)
             )
@@ -145,30 +164,5 @@ object NotificationHelper {
             NotificationManagerCompat.from(context).notify(notificationId, builder.build())
         } catch (_: SecurityException) {
         }
-    }
-
-    fun showHumanityBannerNow(context: Context, weekKey: String) {
-        val store = NotificationStoreHolder.get(context)
-        val notifId = "thursday_$weekKey"
-        store.add(
-            InboxNotification(
-                id = notifId,
-                type = NotificationType.THURSDAY_HUMANITY,
-                title = HumanityConstants.TITLE,
-                bodyMarkdown = HumanityConstants.NOTIFICATION_BODY,
-                useLocalHumanityBanner = true,
-                timestampMs = System.currentTimeMillis()
-            )
-        )
-        val banner = BitmapFactory.decodeResource(context.resources, R.drawable.banner_humanity)
-        showInboxNotification(
-            context = context,
-            channelId = CHANNEL_HUMANITY,
-            notificationId = 9000 + (weekKey.hashCode() and 0x3FF),
-            title = HumanityConstants.TITLE,
-            bodyMarkdown = HumanityConstants.NOTIFICATION_BODY,
-            bannerBitmap = banner,
-            openRoute = "notifications"
-        )
     }
 }

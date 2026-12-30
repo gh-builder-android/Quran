@@ -92,37 +92,34 @@ jobs:
               process.exit(1);
             }
 
-            const title = process.env.NOTIF_TITLE;
-            const bodyMd = process.env.NOTIF_BODY;
-            const plainBody = bodyMd
-              .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
-              .replace(/^#{1,6}\s+/gm, '')
-              .replace(/\*\*|__|\*|`/g, '')
-              .trim()
-              .slice(0, 240);
+            const title = (process.env.NOTIF_TITLE || '').trim();
+            const bodyMd = (process.env.NOTIF_BODY || '').trim();
+            const imageUrl = (process.env.NOTIF_IMAGE || '').trim();
+            const linkUrl = (process.env.NOTIF_LINK || '').trim();
 
+            if (!title) {
+              console.error('Notification title is required.');
+              process.exit(1);
+            }
+
+            // Data-only HIGH priority payload guarantees Android always calls
+            // QuranMessagingService.onMessageReceived() even when app is in background or killed,
+            // so EVERY sent notification is saved to the in-app Notification Panel immediately.
             const payload = {
               message: {
-                topic: process.env.NOTIF_TOPIC || 'all_users',
+                topic: (process.env.NOTIF_TOPIC || 'all_users').trim(),
                 data: {
                   id: `gh_${Date.now()}`,
                   type: 'custom',
                   title,
                   body: bodyMd,
-                  image_url: process.env.NOTIF_IMAGE || '',
-                  link_url: process.env.NOTIF_LINK || ''
-                },
-                notification: {
-                  title,
-                  body: plainBody,
-                  ...(process.env.NOTIF_IMAGE ? { image: process.env.NOTIF_IMAGE } : {})
+                  image_url: imageUrl,
+                  link_url: linkUrl,
+                  sent_at: String(Date.now())
                 },
                 android: {
                   priority: 'HIGH',
-                  notification: {
-                    channel_id: 'quran_announcements',
-                    ...(process.env.NOTIF_IMAGE ? { image: process.env.NOTIF_IMAGE } : {})
-                  }
+                  ttl: '2419200s'
                 }
               }
             };

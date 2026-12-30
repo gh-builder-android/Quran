@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 
 import com.quran.arabic.bangla.notifications.PrayerAlertScheduler
-import com.quran.arabic.bangla.notifications.ThursdayBannerScheduler
 import com.quran.arabic.bangla.widget.PrayerWidgetProvider
 
 class BootReceiver : BroadcastReceiver() {
@@ -14,7 +13,6 @@ class BootReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
             ReminderScheduler.rescheduleAll(context)
-            ThursdayBannerScheduler.scheduleNext(context)
             PrayerAlertScheduler.scheduleNext(context)
             PrayerWidgetProvider.refreshAll(context)
         }

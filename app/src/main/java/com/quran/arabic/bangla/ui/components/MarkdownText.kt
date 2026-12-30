@@ -7,8 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,17 +103,26 @@ fun MarkdownText(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
                             .background(accentColor.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
                             .padding(vertical = 6.dp, horizontal = 10.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .width(3.dp)
-                                .padding(end = 8.dp)
-                                .background(accentColor)
+                                .fillMaxHeight()
+                                .background(accentColor, RoundedCornerShape(2.dp))
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         val annotated = parseInlineMarkdown(line.removePrefix("> "), linkColor, textColor)
-                        ClickableMarkdownParagraph(annotated, fontFamily, textColor.copy(alpha = 0.9f), 14.sp, ::openUrl)
+                        ClickableMarkdownParagraph(
+                            annotated = annotated,
+                            fontFamily = fontFamily,
+                            color = textColor.copy(alpha = 0.9f),
+                            fontSize = 14.sp,
+                            onOpenUrl = ::openUrl,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
                 line.startsWith("- ") || line.startsWith("* ") -> {
@@ -120,13 +133,29 @@ fun MarkdownText(
                     }
                 }
                 else -> {
-                    val annotated = parseInlineMarkdown(line, linkColor, textColor)
-                    ClickableMarkdownParagraph(annotated, fontFamily, textColor, 14.sp, ::openUrl)
+                    val numberedMatch = numberedListRegex.matchEntire(line)
+                    if (numberedMatch != null) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(start = 6.dp)) {
+                            Text(
+                                text = "${numberedMatch.groupValues[1]}  ",
+                                color = accentColor,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            val annotated = parseInlineMarkdown(numberedMatch.groupValues[2], linkColor, textColor)
+                            ClickableMarkdownParagraph(annotated, fontFamily, textColor, 14.sp, ::openUrl, Modifier.weight(1f))
+                        }
+                    } else {
+                        val annotated = parseInlineMarkdown(line, linkColor, textColor)
+                        ClickableMarkdownParagraph(annotated, fontFamily, textColor, 14.sp, ::openUrl)
+                    }
                 }
             }
         }
     }
 }
+
+private val numberedListRegex = Regex("""^(\d+\.)\s+(.*)$""")
 
 @Suppress("DEPRECATION")
 @Composable

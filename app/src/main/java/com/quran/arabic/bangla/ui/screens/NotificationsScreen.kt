@@ -158,7 +158,7 @@ fun NotificationsScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "ঘোষণা, বৃহস্পতিবারের মানবতার বার্তা ও নতুন অ্যাপ আপডেট এখানে জমা থাকবে।",
+                        text = "ঘোষণা, দৈনিক আয়াত ও নতুন অ্যাপ আপডেট এখানে জমা থাকবে।",
                         fontFamily = banglaFont,
                         fontSize = 13.sp,
                         color = extraColors.subText,
