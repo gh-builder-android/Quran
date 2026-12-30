@@ -83,6 +83,29 @@
                 android:resource="@xml/daily_ayah_widget_info" />
         </receiver>
 
+        <activity
+            android:name=".widget.PrayerWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/prayer_widget_customize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widget.PrayerWidgetProvider"
+            android:exported="true"
+            android:label="@string/prayer_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.quran.arabic.bangla.ACTION_REFRESH_PRAYER_WIDGET" />
+                <action android:name="com.quran.arabic.bangla.ACTION_PRAYER_TRANSITION" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

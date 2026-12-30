@@ -12,16 +12,14 @@ import android.os.Looper
 import android.os.PowerManager
 import com.quran.arabic.bangla.R
 import com.quran.arabic.bangla.data.AudioTrack
+import com.quran.arabic.bangla.data.DownloadEngine
 import com.quran.arabic.bangla.data.PlaybackState
 import com.quran.arabic.bangla.data.QuranConstants
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 
 /**
@@ -538,77 +536,37 @@ class QuranPlayer(context: Context) : AudioManager.OnAudioFocusChangeListener {
         }
 
         @Throws(IOException::class)
-        fun downloadArabicAyah(context: Context, reciterId: String, surah: Int, ayah: Int) {
+        suspend fun downloadArabicAyah(context: Context, reciterId: String, surah: Int, ayah: Int): Long {
             val target = arabicFile(context, reciterId, surah, ayah)
-            if (target.exists() && target.length() > 0) return
-            if (reciterId == QuranConstants.DEFAULT_RECITER_ID &&
-                legacyArabicFile(context, surah, ayah).exists()
-            ) {
-                return
+            if (target.exists() && target.length() > 0) return 0L
+            if (reciterId == QuranConstants.DEFAULT_RECITER_ID) {
+                val legacy = legacyArabicFile(context, surah, ayah)
+                if (legacy.exists() && legacy.length() > 0) return 0L
             }
-            downloadUrlToFile(
-                "${QuranConstants.EVERYAYAH_BASE_URL}$reciterId/${fileName(surah, ayah)}",
-                target
+            return DownloadEngine.downloadFileWithRetry(
+                remoteUrl = "${QuranConstants.EVERYAYAH_BASE_URL}$reciterId/${fileName(surah, ayah)}",
+                target = target,
+                minValidBytes = 256L,
+                supportsResume = false
             )
         }
 
         @Throws(IOException::class)
-        fun downloadBanglaSurah(
+        suspend fun downloadBanglaSurah(
             context: Context,
             surah: Int,
             remoteUrl: String,
             onProgress: (receivedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
-        ) {
+        ): Long {
             val target = banglaSurahFile(context, surah)
-            if (target.exists() && target.length() > 1000) return
-            downloadUrlToFile(remoteUrl, target, onProgress)
-        }
-
-        @Throws(IOException::class)
-        private fun downloadUrlToFile(
-            remoteUrl: String,
-            target: File,
-            onProgress: (receivedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
-        ) {
-            target.parentFile?.mkdirs()
-            val part = File("${target.path}.part")
-            val connection = (URL(remoteUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 45_000
-                instanceFollowRedirects = true
-            }
-            try {
-                if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                    throw IOException("HTTP ${connection.responseCode}")
-                }
-                val expected = connection.contentLengthLong
-                var received = 0L
-                var lastReport = 0L
-                connection.inputStream.use { input ->
-                    FileOutputStream(part).use { output ->
-                        val buffer = ByteArray(16_384)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
-                            received += read
-                            if (received - lastReport >= 65_536L || received == expected) {
-                                onProgress(received, expected)
-                                lastReport = received
-                            }
-                        }
-                    }
-                }
-                if (expected >= 0 && received != expected) {
-                    throw IOException("Incomplete download")
-                }
-                if (!part.renameTo(target)) {
-                    throw IOException("Cannot save file")
-                }
-            } finally {
-                part.delete()
-                connection.disconnect()
-            }
+            if (target.exists() && target.length() > 1000) return 0L
+            return DownloadEngine.downloadFileWithRetry(
+                remoteUrl = remoteUrl,
+                target = target,
+                minValidBytes = 1000L,
+                supportsResume = true,
+                onProgress = onProgress
+            )
         }
     }
 }

@@ -40,9 +40,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -86,6 +88,7 @@ fun PrayerQiblaScreen(
     onSelectLocation: (cityId: String, label: String, lat: Double, lon: Double) -> Unit,
     onSelectMethod: (String) -> Unit,
     onToggleHanafi: (Boolean) -> Unit,
+    onOpenPrayerWidgetConfig: () -> Unit = {},
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -239,6 +242,13 @@ fun PrayerQiblaScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f).padding(start = 6.dp)
                 )
+                IconButton(onClick = onOpenPrayerWidgetConfig) {
+                    Icon(
+                        imageVector = Icons.Filled.Widgets,
+                        contentDescription = "নামাজের উইজেট কাস্টমাইজ করুন",
+                        tint = extraColors.headerAccent
+                    )
+                }
             }
         }
 

@@ -72,6 +72,7 @@ fun ToolsHubScreen(
     onOpenHijri: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenWidgetConfig: () -> Unit,
+    onOpenPrayerWidgetConfig: () -> Unit = {},
     onOpenReminders: () -> Unit
 ) {
     val extraColors = LocalQuranColors.current
@@ -168,6 +169,16 @@ fun ToolsHubScreen(
                     banglaFont = banglaFont,
                     testTag = "tool_widget_config",
                     onClick = onOpenWidgetConfig
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.AccessTime,
+                    title = "নামাজের সময়সূচি উইজেট কাস্টমাইজার",
+                    subtitle = "৩টি লেআউট, সাহরি-ইফতার, কাউন্টডাউন ও ওয়াক্ত হাইলাইটসহ সাজান",
+                    banglaFont = banglaFont,
+                    testTag = "tool_prayer_widget_config",
+                    onClick = onOpenPrayerWidgetConfig
                 )
             }
             item {

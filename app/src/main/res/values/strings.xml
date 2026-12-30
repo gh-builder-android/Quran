@@ -46,4 +46,8 @@
     <string name="widget_description">দৈনিক কুরআনের আয়াত, হিজরি তারিখ ও নামাজের সময়সহ কাস্টমাইজযোগ্য হোম-স্ক্রিন উইজেট</string>
     <string name="widget_refresh">নতুন আয়াত লোড করুন</string>
     <string name="widget_customize">উইজেট কাস্টমাইজ করুন</string>
+    <string name="prayer_widget_label">নামাজের সময়সূচি</string>
+    <string name="prayer_widget_description">৫ ওয়াক্ত নামাজের সময়, পরবর্তী ওয়াক্তের কাউন্টডাউন, সাহরি-ইফতার ও হিজরি তারিখসহ কাস্টমাইজযোগ্য উইজেট</string>
+    <string name="prayer_widget_refresh">নামাজের সময় রিফ্রেশ করুন</string>
+    <string name="prayer_widget_customize">নামাজের উইজেট কাস্টমাইজ করুন</string>
 </resources>

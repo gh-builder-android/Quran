@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +74,7 @@ import com.quran.arabic.bangla.ui.screens.HijriCalendarScreen
 import com.quran.arabic.bangla.ui.screens.HomeScreen
 import com.quran.arabic.bangla.ui.screens.KhatamTrackerScreen
 import com.quran.arabic.bangla.ui.screens.PrayerQiblaScreen
+import com.quran.arabic.bangla.ui.screens.PrayerWidgetConfigScreen
 import com.quran.arabic.bangla.ui.screens.RabbanaDuasScreen
 import com.quran.arabic.bangla.ui.screens.ReaderScreen
 import com.quran.arabic.bangla.ui.screens.ReadingHistoryScreen
@@ -90,6 +92,7 @@ import com.quran.arabic.bangla.ui.theme.QuranTheme
 import com.quran.arabic.bangla.ui.theme.paletteFor
 import com.quran.arabic.bangla.ui.theme.rememberArabicFontFamily
 import com.quran.arabic.bangla.ui.theme.rememberBanglaFontFamily
+import com.quran.arabic.bangla.widget.PrayerWidgetConfigStore
 import com.quran.arabic.bangla.widget.WidgetConfigStore
 
 private const val ROUTE_HOME = "home"
@@ -110,6 +113,7 @@ private const val ROUTE_SAJDAH = "sajdah"
 private const val ROUTE_HIJRI = "hijri"
 private const val ROUTE_HISTORY = "history"
 private const val ROUTE_WIDGET_CONFIG = "widget_config"
+private const val ROUTE_PRAYER_WIDGET_CONFIG = "prayer_widget_config"
 
 private data class BottomNavTab(
     val route: String,
@@ -129,6 +133,7 @@ private val bottomNavTabs = listOf(
 class MainActivity : ComponentActivity() {
     private val pendingOpenSurahId = mutableIntStateOf(0)
     private val pendingOpenAyahNum = mutableIntStateOf(1)
+    private val pendingOpenRoute = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -137,12 +142,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             val openSurahId by pendingOpenSurahId
             val openAyahNum by pendingOpenAyahNum
+            val openRoute by pendingOpenRoute
             QuranApp(
                 pendingOpenSurahId = openSurahId,
                 pendingOpenAyahNum = openAyahNum,
+                pendingOpenRoute = openRoute,
                 onOpenSurahConsumed = {
                     pendingOpenSurahId.intValue = 0
                     pendingOpenAyahNum.intValue = 1
+                },
+                onOpenRouteConsumed = {
+                    pendingOpenRoute.value = null
                 },
                 onStatusBarColorChanged = { headerColorArgb ->
                     enableEdgeToEdge(
@@ -171,6 +181,11 @@ class MainActivity : ComponentActivity() {
             intent?.removeExtra("open_surah_id")
             intent?.removeExtra("open_ayah_num")
         }
+        val route = intent?.getStringExtra("open_route")
+        if (!route.isNullOrBlank()) {
+            pendingOpenRoute.value = route
+            intent.removeExtra("open_route")
+        }
     }
 }
 
@@ -178,7 +193,9 @@ class MainActivity : ComponentActivity() {
 private fun QuranApp(
     pendingOpenSurahId: Int,
     pendingOpenAyahNum: Int,
+    pendingOpenRoute: String?,
     onOpenSurahConsumed: () -> Unit,
+    onOpenRouteConsumed: () -> Unit,
     onStatusBarColorChanged: (Int) -> Unit,
     viewModel: QuranViewModel = viewModel()
 ) {
@@ -309,6 +326,16 @@ private fun QuranApp(
                                 launchSingleTop = true
                             }
                             onOpenSurahConsumed()
+                        }
+                    }
+
+                    LaunchedEffect(pendingOpenRoute) {
+                        if (pendingOpenRoute == ROUTE_PRAYER_QIBLA) {
+                            navController.navigate(ROUTE_PRAYER_QIBLA) { launchSingleTop = true }
+                            onOpenRouteConsumed()
+                        } else if (pendingOpenRoute == ROUTE_PRAYER_WIDGET_CONFIG) {
+                            navController.navigate(ROUTE_PRAYER_WIDGET_CONFIG) { launchSingleTop = true }
+                            onOpenRouteConsumed()
                         }
                     }
 
@@ -608,6 +635,7 @@ private fun QuranApp(
                                         onOpenHijri = { navController.navigate(ROUTE_HIJRI) { launchSingleTop = true } },
                                         onOpenHistory = { navController.navigate(ROUTE_HISTORY) { launchSingleTop = true } },
                                         onOpenWidgetConfig = { navController.navigate(ROUTE_WIDGET_CONFIG) { launchSingleTop = true } },
+                                        onOpenPrayerWidgetConfig = { navController.navigate(ROUTE_PRAYER_WIDGET_CONFIG) { launchSingleTop = true } },
                                         onOpenReminders = {
                                             ensureNotificationPermission()
                                             navController.navigate(ROUTE_REMINDERS) { launchSingleTop = true }
@@ -623,6 +651,9 @@ private fun QuranApp(
                                         onSelectLocation = viewModel::setPrayerLocation,
                                         onSelectMethod = viewModel::setPrayerMethod,
                                         onToggleHanafi = viewModel::setPrayerAsrHanafi,
+                                        onOpenPrayerWidgetConfig = {
+                                            navController.navigate(ROUTE_PRAYER_WIDGET_CONFIG) { launchSingleTop = true }
+                                        },
                                         onToast = viewModel::emitToast
                                     )
                                 }
@@ -712,6 +743,21 @@ private fun QuranApp(
                                         onBack = { navController.popBackStack() },
                                         onSaveAndApply = { cfg ->
                                             viewModel.saveWidgetConfig(cfg)
+                                            navController.popBackStack()
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_PRAYER_WIDGET_CONFIG) {
+                                    val initialCfg = remember { PrayerWidgetConfigStore(context).load() }
+                                    PrayerWidgetConfigScreen(
+                                        initialConfig = initialCfg,
+                                        preferences = preferences,
+                                        banglaFont = banglaFont,
+                                        isLaunchedFromLauncher = false,
+                                        onBack = { navController.popBackStack() },
+                                        onSaveAndApply = { cfg ->
+                                            viewModel.savePrayerWidgetConfig(cfg)
                                             navController.popBackStack()
                                         }
                                     )
