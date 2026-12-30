@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "Version name (1.0, 1.1 ...)"
+        description: "Version name (যেমন: 1.0, 1.1)"
         required: true
         default: "1.0"
-      first_build:
-        description: "প্রথমবার? নতুন keystore তৈরি করবে"
-        type: boolean
-        default: false
+      version_code:
+        description: "Version code (খালি রাখলে GitHub run number ব্যবহার হবে)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -19,75 +19,109 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     steps:
       - uses: actions/checkout@v7
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Unpack project
+      - name: Locate Gradle project
+        id: proj
         run: |
-          script="$(find . -name build.sh -not -path './.git/*' | head -n 1)"
-          [ -n "$script" ] || { echo "::error::build.sh পাওয়া যায়নি"; exit 1; }
-          dir="$(dirname "$script")"
-          for f in AndroidManifest.xml checksums.sha256 assets res src; do
+          set -euo pipefail
+          settings="$(find . -name settings.gradle.kts -not -path './.git/*' | head -n 1)"
+          [ -n "$settings" ] || { echo "::error::settings.gradle.kts পাওয়া যায়নি"; exit 1; }
+          dir="$(dirname "$settings")"
+          for f in gradlew gradle/libs.versions.toml app/build.gradle.kts; do
             [ -e "$dir/$f" ] || { echo "::error::$f নেই বা ভুল জায়গায় আছে"; exit 1; }
           done
-          cp -r "$dir" "$RUNNER_TEMP/quran-app"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare signing key
+      - name: Prepare existing keystore from Secrets
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          FIRST_BUILD: ${{ inputs.first_build }}
         run: |
           set -euo pipefail
-          if [ "${#KEYSTORE_PASSWORD}" -lt 16 ]; then
-            echo "::error::Secret KEYSTORE_PASSWORD যোগ করুন (কমপক্ষে ১৬ অক্ষর)।"; exit 1
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret KEYSTORE_BASE64 পাওয়া যায়নি।"
+            exit 1
+          fi
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Secret KEYSTORE_PASSWORD পাওয়া যায়নি।"
+            exit 1
           fi
           ks="$RUNNER_TEMP/release.p12"
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$ks"
-            keytool -list -keystore "$ks" -storepass:env KEYSTORE_PASSWORD -alias quran >/dev/null \
-              || { echo "::error::KEYSTORE_BASE64 বা password ভুল।"; exit 1; }
-          elif [ "$FIRST_BUILD" = "true" ]; then
-            keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias quran -keyalg RSA -keysize 4096 \
-              -validity 10000 -storepass:env KEYSTORE_PASSWORD -dname "CN=Quran"
-            base64 -w0 "$ks" > "$RUNNER_TEMP/KEYSTORE_BASE64.txt"
-            echo "NEW_KEY=true" >> "$GITHUB_ENV"
-          else
-            echo "::error::KEYSTORE_BASE64 secret নেই। প্রথমবার হলে first_build টিক দিন।"; exit 1
-          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$ks"
+          keytool -list -keystore "$ks" -storepass:env KEYSTORE_PASSWORD -alias quran >/dev/null \
+            || { echo "::error::KEYSTORE_BASE64, password অথবা alias (quran) ভুল।"; exit 1; }
 
-      - name: Build APK
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Build and Sign APK
+        working-directory: ${{ steps.proj.outputs.dir }}
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           VERSION_NAME: ${{ inputs.version_name }}
-          VERSION_CODE: ${{ github.run_number }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          export KEYSTORE="$RUNNER_TEMP/release.p12"
+
+          SAFE_VERSION="$(printf '%s' "$VERSION_NAME" | tr -cd 'A-Za-z0-9._-')"
+          [ -n "$SAFE_VERSION" ] || SAFE_VERSION="1.0"
+          if [ -n "$INPUT_VERSION_CODE" ] && [[ "$INPUT_VERSION_CODE" =~ ^[0-9]+$ ]]; then
+            VCODE="$INPUT_VERSION_CODE"
+          else
+            VCODE="$RUN_NUMBER"
+          fi
+
+          # শুধুমাত্র এই CI বিল্ডের জন্য versionCode ও versionName আপডেট
+          sed -i -E "s/^([[:space:]]*versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1${VCODE}/" app/build.gradle.kts
+          sed -i -E "s/^([[:space:]]*versionName[[:space:]]*=[[:space:]]*)\"[^\"]*\"/\1\"${SAFE_VERSION}\"/" app/build.gradle.kts
+
+          # Gradle বিল্ডের জন্য debug.keystore নিশ্চিত করা
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+          fi
+
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+
+          raw_apk="app/build/outputs/apk/release/app-release.apk"
+          [ -f "$raw_apk" ] || { echo "::error::app-release.apk তৈরি হয়নি"; exit 1; }
+
+          # আগের keystore (Secrets) দিয়ে রিলিজ APK সাইন করা
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          export PATH="$tools:$PATH"
-          jar="$ANDROID_HOME/platforms/android-35/android.jar"
-          [ -f "$jar" ] || jar="$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)/android.jar"
-          export ANDROID_JAR="$jar"
-          bash "$RUNNER_TEMP/quran-app/build.sh"
-          cp "$RUNNER_TEMP/quran-app/build/Quran.apk" "$RUNNER_TEMP/Quran-$(printf '%s' "$VERSION_NAME" | tr -cd 'A-Za-z0-9._-').apk"
+          apksigner="$tools/apksigner"
+          zipalign="$tools/zipalign"
+          [ -x "$apksigner" ] || { echo "::error::apksigner পাওয়া যায়নি"; exit 1; }
+
+          aligned_apk="$RUNNER_TEMP/aligned.apk"
+          signed_apk="$RUNNER_TEMP/Quran-${SAFE_VERSION}.apk"
+
+          "$zipalign" -p -f 4 "$raw_apk" "$aligned_apk"
+          "$apksigner" sign \
+            --ks "$RUNNER_TEMP/release.p12" \
+            --ks-type PKCS12 \
+            --ks-key-alias quran \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEYSTORE_PASSWORD \
+            --out "$signed_apk" \
+            "$aligned_apk"
+
+          "$apksigner" verify --verbose "$signed_apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
+          name: Quran-APK
           path: ${{ runner.temp }}/Quran-*.apk
           archive: false
-          if-no-files-found: error
-
-      - name: Upload keystore backup (first build only)
-        if: env.NEW_KEY == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          path: ${{ runner.temp }}/KEYSTORE_BASE64.txt
-          archive: false
-          retention-days: 1
           if-no-files-found: error
