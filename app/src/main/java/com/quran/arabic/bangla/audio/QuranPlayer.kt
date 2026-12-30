@@ -71,6 +71,7 @@ class QuranPlayer(context: Context) : AudioManager.OnAudioFocusChangeListener {
     private var currentSleepSeconds: Int = 0
 
     var toastListener: ((String) -> Unit)? = null
+    var onArabicSurahComplete: ((Int) -> Unit)? = null
 
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -345,9 +346,16 @@ class QuranPlayer(context: Context) : AudioManager.OnAudioFocusChangeListener {
             currentAyah++
             startArabicPhase()
         } else {
+            val finishedSurah = currentSurah
+            val shouldStopAtEnd = sleepAfterSurah
             stop()
-            if (sleepAfterSurah) {
+            if (shouldStopAtEnd) {
                 notifyToast("সূরা শেষে অডিও বন্ধ করা হয়েছে।")
+            } else if (finishedSurah in 1..114) {
+                val callback = onArabicSurahComplete
+                if (callback != null) {
+                    mainHandler.post { callback(finishedSurah) }
+                }
             }
         }
     }

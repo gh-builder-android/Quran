@@ -1,7 +1,9 @@
 package com.quran.arabic.bangla.alarm
 
 import androidx.compose.runtime.Immutable
+import com.quran.arabic.bangla.data.QuranText
 import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
 
 enum class AlarmSoundType(val id: String) {
@@ -66,6 +68,52 @@ data class QuranReminder(
             PresetAlarmSound("falaq", "সূরা আল-ফালাক", "১১৩:১", 113, 1),
             PresetAlarmSound("nas", "সূরা আন-নাস", "১১৪:১", 114, 1)
         )
+
+        fun timeOfDayBn(hour24: Int): String = when (hour24) {
+            in 4..5 -> "ভোর"
+            in 6..11 -> "সকাল"
+            in 12..14 -> "দুপুর"
+            in 15..17 -> "বিকাল"
+            in 18..19 -> "সন্ধ্যা"
+            else -> "রাত"
+        }
+
+        fun formatTimeDisplay(
+            hour24: Int,
+            minute: Int,
+            use24Hour: Boolean = false,
+            useBanglaDigits: Boolean = true,
+            includePeriodBn: Boolean = true
+        ): String {
+            val raw = if (use24Hour) {
+                String.format(Locale.US, "%02d:%02d", hour24, minute)
+            } else {
+                val period = if (hour24 < 12) "AM" else "PM"
+                val h12 = when {
+                    hour24 == 0 -> 12
+                    hour24 > 12 -> hour24 - 12
+                    else -> hour24
+                }
+                String.format(Locale.US, "%02d:%02d %s", h12, minute, period)
+            }
+            val localized = if (useBanglaDigits) {
+                raw.map { if (it in '0'..'9') ('\u09E6' + (it - '0')) else it }.joinToString("")
+            } else raw
+            return if (includePeriodBn) "$localized (${timeOfDayBn(hour24)})" else localized
+        }
+
+        fun formatCountdownBn(deltaMillis: Long, useBanglaDigits: Boolean = true): String {
+            val totalMinutes = (deltaMillis / 60_000L).coerceAtLeast(1L)
+            val days = totalMinutes / (24 * 60)
+            val hours = (totalMinutes % (24 * 60)) / 60
+            val mins = totalMinutes % 60
+            val num = { n: Long -> if (useBanglaDigits) QuranText.bnNum(n.toInt()) else n.toString() }
+            return buildString {
+                if (days > 0) append("${num(days)} দিন ")
+                if (hours > 0) append("${num(hours)} ঘণ্টা ")
+                if (mins > 0 || (days == 0L && hours == 0L)) append("${num(mins)} মিনিট")
+            }.trim() + " বাকি"
+        }
 
         fun templates(): List<QuranReminder> = listOf(
             QuranReminder(

@@ -13,6 +13,7 @@ import com.quran.arabic.bangla.data.AppThemeMode
 import com.quran.arabic.bangla.data.ArabicFontOption
 import com.quran.arabic.bangla.data.AudioMode
 import com.quran.arabic.bangla.data.AudioTrack
+import com.quran.arabic.bangla.data.BackupManager
 import com.quran.arabic.bangla.data.BanglaAudioCatalog
 import com.quran.arabic.bangla.data.BanglaSurahAudioEntry
 import com.quran.arabic.bangla.data.DownloadState
@@ -74,6 +75,12 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     // Singleton player so audio continues cleanly in the background via QuranAudioService
     val player: QuranPlayer = QuranPlayerHolder.get(application).also {
         it.toastListener = { message -> _toastEvents.trySend(message) }
+        it.onArabicSurahComplete = { surahId ->
+            if (preferences.value.autoPlayBanglaAfterArabic) {
+                _toastEvents.trySend("আরবি শেষে বাংলা অনুবাদ অডিও চালু হচ্ছে...")
+                playBanglaSurahAudio(surahId)
+            }
+        }
     }
 
     val preferences: StateFlow<UserPreferences> = prefsStore.state
@@ -228,6 +235,64 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     fun setShowBangla(enabled: Boolean) = prefsStore.setShowBangla(enabled)
     fun setShowEnglish(enabled: Boolean) = prefsStore.setShowEnglish(enabled)
     fun setKeepScreenOn(enabled: Boolean) = prefsStore.setKeepScreenOn(enabled)
+    fun setUse24HourTime(enabled: Boolean) {
+        prefsStore.setUse24HourTime(enabled)
+        com.quran.arabic.bangla.widget.DailyAyahWidgetProvider.refreshAll(getApplication())
+    }
+    fun setUseBanglaDigits(enabled: Boolean) {
+        prefsStore.setUseBanglaDigits(enabled)
+        com.quran.arabic.bangla.widget.DailyAyahWidgetProvider.refreshAll(getApplication())
+    }
+    fun setHijriOffsetDays(offset: Int) {
+        prefsStore.setHijriOffsetDays(offset)
+        com.quran.arabic.bangla.widget.DailyAyahWidgetProvider.refreshAll(getApplication())
+    }
+    fun setAutoPlayBanglaAfterArabic(enabled: Boolean) = prefsStore.setAutoPlayBanglaAfterArabic(enabled)
+    fun clearReadingHistory() = prefsStore.clearReadingHistory()
+    fun setKhatamGoalDays(days: Int) = prefsStore.setKhatamGoalDays(days)
+    fun logKhatamAyahs(delta: Int) = prefsStore.logKhatamAyahs(delta)
+    fun resetKhatam() = prefsStore.resetKhatam()
+    fun incrementTasbih() = prefsStore.incrementTasbih()
+    fun resetTasbihCount() = prefsStore.resetTasbihCount()
+    fun setTasbihDhikr(index: Int, custom: String) = prefsStore.setTasbihDhikr(index, custom)
+    fun setTasbihTarget(target: Int) = prefsStore.setTasbihTarget(target)
+    fun setPrayerLocation(cityId: String, label: String, lat: Double, lon: Double) {
+        prefsStore.setPrayerLocation(cityId, label, lat, lon)
+        com.quran.arabic.bangla.widget.DailyAyahWidgetProvider.refreshAll(getApplication())
+    }
+    fun setPrayerMethod(methodId: String) {
+        prefsStore.setPrayerMethod(methodId)
+        com.quran.arabic.bangla.widget.DailyAyahWidgetProvider.refreshAll(getApplication())
+    }
+    fun setPrayerAsrHanafi(hanafi: Boolean) {
+        prefsStore.setPrayerAsrHanafi(hanafi)
+        com.quran.arabic.bangla.widget.DailyAyahWidgetProvider.refreshAll(getApplication())
+    }
+    fun saveWidgetConfig(config: com.quran.arabic.bangla.widget.WidgetConfig) {
+        val app = getApplication<Application>()
+        com.quran.arabic.bangla.widget.WidgetConfigStore(app).save(config)
+        com.quran.arabic.bangla.widget.DailyAyahWidgetProvider.refreshAll(app)
+        _toastEvents.trySend("উইজেট সেটিংস সংরক্ষণ ও আপডেট হয়েছে")
+    }
+    fun exportBackup(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            BackupManager.exportToUri(app, uri, prefsStore)
+                .onSuccess { _toastEvents.trySend(it) }
+                .onFailure { _toastEvents.trySend("ব্যাকআপ ব্যর্থ: ${it.message ?: ""}") }
+        }
+    }
+    fun importBackup(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            BackupManager.importFromUri(app, uri, prefsStore)
+                .onSuccess {
+                    com.quran.arabic.bangla.widget.DailyAyahWidgetProvider.refreshAll(app)
+                    _toastEvents.trySend(it)
+                }
+                .onFailure { _toastEvents.trySend("রিস্টোর ব্যর্থ: ${it.message ?: ""}") }
+        }
+    }
     fun setArabicFontSize(size: Int) = prefsStore.setArabicFontSize(size)
     fun setTextFontSize(size: Int) = prefsStore.setTextFontSize(size)
     fun setAudioMode(mode: AudioMode) = prefsStore.setAudioMode(mode)
@@ -847,6 +912,7 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         if (player.toastListener != null) {
             player.toastListener = null
         }
+        player.onArabicSurahComplete = null
         super.onCleared()
     }
 }

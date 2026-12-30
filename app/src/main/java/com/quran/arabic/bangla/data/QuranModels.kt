@@ -164,6 +164,13 @@ data class ShaneNuzulEdition(
 )
 
 @Immutable
+data class HistoryEntry(
+    val surah: Int,
+    val ayah: Int,
+    val timestampMs: Long
+)
+
+@Immutable
 data class UserPreferences(
     val setupCompleted: Boolean = false,
     val themeMode: AppThemeMode = AppThemeMode.LIGHT,
@@ -171,6 +178,10 @@ data class UserPreferences(
     val showBangla: Boolean = true,
     val showEnglish: Boolean = false,
     val keepScreenOn: Boolean = false,
+    val use24HourTime: Boolean = false,
+    val useBanglaDigits: Boolean = true,
+    val hijriOffsetDays: Int = 0,
+    val autoPlayBanglaAfterArabic: Boolean = false,
     val arabicFontSize: Int = QuranConstants.DEFAULT_ARABIC_SIZE,
     val textFontSize: Int = QuranConstants.DEFAULT_TEXT_SIZE,
     val lastSurah: Int = 0,
@@ -185,7 +196,28 @@ data class UserPreferences(
     val secondaryTafsirSlug: String = QuranConstants.DEFAULT_SECONDARY_TAFSIR,
     val tafsirDisplayMode: TafsirDisplayMode = TafsirDisplayMode.PRIMARY,
     val bookmarks: Set<String> = emptySet(),
-    val bookmarkMeta: Map<String, BookmarkMeta> = emptyMap()
+    val bookmarkMeta: Map<String, BookmarkMeta> = emptyMap(),
+    val readingHistory: List<HistoryEntry> = emptyList(),
+    // Khatam Planner
+    val khatamGoalDays: Int = 30,
+    val khatamStartEpochDay: Long = 0L,
+    val khatamTotalAyahsRead: Int = 0,
+    val khatamTodayAyahs: Int = 0,
+    val khatamLastReadDay: Long = 0L,
+    val khatamStreakDays: Int = 0,
+    // Tasbih
+    val tasbihDhikrIndex: Int = 0,
+    val tasbihCustomDhikr: String = "",
+    val tasbihCount: Int = 0,
+    val tasbihTarget: Int = 33,
+    val tasbihLifetimeTotal: Int = 0,
+    // Prayer Times & Location
+    val prayerCityId: String = "dhaka",
+    val prayerLat: Double = 23.8103,
+    val prayerLon: Double = 90.4125,
+    val prayerCityLabel: String = "ঢাকা",
+    val prayerMethodId: String = "karachi",
+    val prayerAsrHanafi: Boolean = true
 )
 
 @Immutable
@@ -410,6 +442,13 @@ object QuranText {
         }
         return String(out)
     }
+
+    fun formatNum(n: Int, useBanglaDigits: Boolean = true): String =
+        if (useBanglaDigits) bnNum(n) else n.toString()
+
+    fun formatDigits(s: String, useBanglaDigits: Boolean = true): String =
+        if (useBanglaDigits) s.map { if (it in '0'..'9') ('\u09E6' + (it - '0')) else it }.joinToString("")
+        else s
 
     fun formatDuration(ms: Int): String {
         val totalSeconds = (ms / 1000).coerceAtLeast(0)

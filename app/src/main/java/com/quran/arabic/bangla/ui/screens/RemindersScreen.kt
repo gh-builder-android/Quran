@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.quran.arabic.bangla.alarm.AlarmActivity
 import com.quran.arabic.bangla.alarm.AlarmSoundType
 import com.quran.arabic.bangla.alarm.QuranReminder
 import com.quran.arabic.bangla.alarm.ReminderScheduler
@@ -90,7 +91,10 @@ fun RemindersScreen(
     surahs: List<Surah>,
     reminders: List<QuranReminder>,
     reciterId: String,
+    use24HourTime: Boolean = false,
+    useBanglaDigits: Boolean = true,
     banglaFont: FontFamily,
+    onToggle24HourTime: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     onSaveReminder: (QuranReminder) -> Unit,
     onDeleteReminder: (Int) -> Unit,
@@ -101,6 +105,7 @@ fun RemindersScreen(
     val extraColors = LocalQuranColors.current
     var editingReminder by remember { mutableStateOf<QuranReminder?>(null) }
     val canExact = remember { ReminderScheduler.canScheduleExact(context) }
+    val nextUpcoming = remember(reminders) { ReminderScheduler.getNextUpcomingReminder(reminders) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -227,6 +232,111 @@ fun RemindersScreen(
                     }
                 }
 
+                // Next alarm countdown + format toggle + test alarm
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            if (nextUpcoming != null) {
+                                val (rem, triggerMs) = nextUpcoming
+                                val delta = triggerMs - System.currentTimeMillis()
+                                val timeStr = QuranReminder.formatTimeDisplay(
+                                    rem.hour, rem.minute, use24HourTime, useBanglaDigits, includePeriodBn = true
+                                )
+                                Text(
+                                    text = "পরবর্তী অ্যালার্ম: ${QuranReminder.formatCountdownBn(delta, useBanglaDigits)}",
+                                    fontFamily = banglaFont,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = extraColors.accent
+                                )
+                                Text(
+                                    text = "${rem.label} · $timeStr",
+                                    fontFamily = banglaFont,
+                                    fontSize = 12.sp,
+                                    color = extraColors.subText
+                                )
+                            } else {
+                                Text(
+                                    text = "সক্রিয় কোনো অ্যালার্ম নেই",
+                                    fontFamily = banglaFont,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = extraColors.subText
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (use24HourTime) "সময় ফরম্যাট: ২৪ ঘণ্টা" else "সময় ফরম্যাট: ১২ ঘণ্টা (AM/PM)",
+                                    fontFamily = banglaFont,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = use24HourTime,
+                                    onCheckedChange = onToggle24HourTime
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val firstId = nextUpcoming?.first?.id ?: reminders.firstOrNull()?.id ?: -1
+                                        val testIntent = Intent(context, AlarmActivity::class.java).apply {
+                                            putExtra(ReminderScheduler.EXTRA_REMINDER_ID, firstId)
+                                            putExtra(AlarmActivity.EXTRA_IS_TEST, true)
+                                        }
+                                        context.startActivity(testIntent)
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                ) {
+                                    Icon(Icons.Filled.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("টেস্ট অ্যালার্ম", fontFamily = banglaFont, fontSize = 13.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        try {
+                                            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                            try {
+                                                val fallback = Intent(
+                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.parse("package:${context.packageName}")
+                                                )
+                                                context.startActivity(fallback)
+                                            } catch (_: Exception) {
+                                                onToast("ব্যাটারি সেটিংস খোলা যায়নি।")
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                ) {
+                                    Text("ব্যাটারি গাইড", fontFamily = banglaFont, fontSize = 13.sp)
+                                }
+                            }
+                            Text(
+                                text = "Xiaomi / Realme / Vivo / Oppo ফোনে অ্যালার্ম মিস না হওয়ার জন্য ব্যাটারি সেটিংস থেকে এই অ্যাপটি 'No restrictions' / 'Unrestricted' করে দিন।",
+                                fontFamily = banglaFont,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp,
+                                color = extraColors.subText
+                            )
+                        }
+                    }
+                }
+
                 // Quick reminder templates
                 item {
                     Surface(
@@ -245,6 +355,9 @@ fun RemindersScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 QuranReminder.templates().forEach { tpl ->
+                                    val tLabel = QuranReminder.formatTimeDisplay(
+                                        tpl.hour, tpl.minute, use24HourTime, useBanglaDigits, includePeriodBn = false
+                                    )
                                     FilterChip(
                                         selected = false,
                                         onClick = {
@@ -254,7 +367,7 @@ fun RemindersScreen(
                                         },
                                         label = {
                                             Text(
-                                                text = "${tpl.label} (${String.format(Locale.US, "%02d:%02d", tpl.hour, tpl.minute)})",
+                                                text = "${tpl.label} ($tLabel)",
                                                 fontFamily = banglaFont,
                                                 fontSize = 11.sp
                                             )
@@ -310,8 +423,11 @@ fun RemindersScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = String.format(Locale.US, "%02d:%02d", reminder.hour, reminder.minute),
-                                            fontSize = 28.sp,
+                                            text = QuranReminder.formatTimeDisplay(
+                                                reminder.hour, reminder.minute, use24HourTime, useBanglaDigits, includePeriodBn = true
+                                            ),
+                                            fontFamily = banglaFont,
+                                            fontSize = 23.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = if (reminder.enabled) extraColors.accent else extraColors.subText
                                         )
@@ -360,6 +476,7 @@ fun RemindersScreen(
             initial = initial,
             surahs = surahs,
             reciterId = reciterId,
+            use24HourTime = use24HourTime,
             banglaFont = banglaFont,
             onDownloadAlarmAyah = onDownloadAlarmAyah,
             onSave = { updated ->
@@ -377,6 +494,7 @@ private fun ReminderEditorDialog(
     initial: QuranReminder,
     surahs: List<Surah>,
     reciterId: String,
+    use24HourTime: Boolean,
     banglaFont: FontFamily,
     onDownloadAlarmAyah: (surahId: Int, ayahNum: Int) -> Unit,
     onSave: (QuranReminder) -> Unit,
@@ -388,7 +506,7 @@ private fun ReminderEditorDialog(
     val timeState = rememberTimePickerState(
         initialHour = initial.hour,
         initialMinute = initial.minute,
-        is24Hour = true
+        is24Hour = use24HourTime
     )
     var label by remember { mutableStateOf(initial.label) }
     var days by remember { mutableStateOf(initial.daysOfWeek) }

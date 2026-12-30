@@ -3,6 +3,8 @@ package com.quran.arabic.bangla.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,10 +42,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,7 +123,15 @@ fun SettingsScreen(
     onOpenSetupGuide: () -> Unit,
     onOpenAudioManager: () -> Unit,
     onOpenReminders: () -> Unit,
+    onOpenWidgetConfig: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
     onOpenSources: () -> Unit,
+    onUse24HourChange: (Boolean) -> Unit = {},
+    onUseBanglaDigitsChange: (Boolean) -> Unit = {},
+    onHijriOffsetChange: (Int) -> Unit = {},
+    onAutoPlayBanglaChange: (Boolean) -> Unit = {},
+    onExportBackup: (Uri) -> Unit = {},
+    onImportBackup: (Uri) -> Unit = {},
     currentVersionName: String,
     updateState: AppUpdateState,
     onCheckUpdate: () -> Unit,
@@ -129,6 +143,14 @@ fun SettingsScreen(
     val context = LocalContext.current
     val extraColors = LocalQuranColors.current
     val currentArabicFont = rememberArabicFontFamily(preferences.arabicFont)
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) onExportBackup(uri) }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onImportBackup(uri) }
 
     fun sendFeedbackEmail() {
         val versionName = try {
@@ -221,11 +243,39 @@ fun SettingsScreen(
                         testTag = "open_audio_manager_card"
                     )
                     SettingsNavCard(
+                        icon = Icons.Filled.Widgets,
+                        title = "হোম-স্ক্রিন উইজেট কাস্টমাইজার",
+                        subtitle = "৬টি থিম, স্বচ্ছতা, ফন্ট সাইজ, হিজরি ও নামাজের সময়সহ উইজেট সাজান",
+                        onClick = onOpenWidgetConfig,
+                        testTag = "open_widget_config_card"
+                    )
+                    SettingsNavCard(
+                        icon = Icons.Filled.Explore,
+                        title = "ইসলামিক টুলস (নামাজ, কিবলা, খতম, তাসবীহ)",
+                        subtitle = "সাহরি-ইফতার, লাইভ কিবলা কম্পাস, রব্বানা দোয়া ও সিজদার আয়াত",
+                        onClick = onOpenTools,
+                        testTag = "open_tools_card"
+                    )
+                    SettingsNavCard(
                         icon = Icons.Filled.NotificationsActive,
-                        title = "কুরআন পড়ার রিমাইন্ডার ও অ্যালার্ম",
+                        title = "কুরআন পড়ার রিমাইন্ডার ও অ্যালার্ম (AM/PM)",
                         subtitle = "কাস্টম সময়, দিন, আয়াতুল কুরসি বা যেকোনো আয়াতের অ্যালার্ম সেট করুন",
                         onClick = onOpenReminders,
                         testTag = "open_reminders_card"
+                    )
+                    SettingsNavCard(
+                        icon = Icons.Filled.Save,
+                        title = "ব্যাকআপ সংরক্ষণ করুন (Export JSON)",
+                        subtitle = "বুকমার্ক, খতম অগ্রগতি, তাসবীহ, রিমাইন্ডার ও উইজেট সেটিংস ফাইলে রাখুন",
+                        onClick = { exportLauncher.launch("quran_backup.json") },
+                        testTag = "export_backup_card"
+                    )
+                    SettingsNavCard(
+                        icon = Icons.Filled.UploadFile,
+                        title = "ব্যাকআপ ফিরিয়ে আনুন (Import JSON)",
+                        subtitle = "পূর্বের সংরক্ষিত ব্যাকআপ ফাইল থেকে সব ডাটা রিস্টোর করুন",
+                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                        testTag = "import_backup_card"
                     )
                     SettingsNavCard(
                         icon = Icons.Filled.SystemUpdate,
@@ -478,6 +528,35 @@ fun SettingsScreen(
                         checked = preferences.keepScreenOn,
                         onCheckedChange = onKeepScreenOnToggle
                     )
+                    SettingsSwitchRow(
+                        title = "২৪ ঘণ্টা সময় ফরম্যাট",
+                        subtitle = if (preferences.use24HourTime) "এখন ২৪ ঘণ্টা (যেমন: 22:00)" else "এখন ১২ ঘণ্টা AM/PM (যেমন: ১০:০০ PM)",
+                        checked = preferences.use24HourTime,
+                        onCheckedChange = onUse24HourChange
+                    )
+                    SettingsSwitchRow(
+                        title = "বাংলা সংখ্যা ব্যবহার করুন (১, ২, ৩)",
+                        subtitle = "বন্ধ করলে ইংরেজি সংখ্যা (1, 2, 3) দেখাবে",
+                        checked = preferences.useBanglaDigits,
+                        onCheckedChange = onUseBanglaDigitsChange
+                    )
+                    SettingsSwitchRow(
+                        title = "আরবি শেষে বাংলা অডিও অটো-প্লে",
+                        subtitle = "আরবি সূরা তেলাওয়াত শেষ হলে বাংলা অনুবাদ অডিও চালু হবে",
+                        checked = preferences.autoPlayBanglaAfterArabic,
+                        onCheckedChange = onAutoPlayBanglaChange
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("হিজরি তারিখ সমন্বয় (চাঁদ দেখা অনুযায়ী):", fontSize = 13.sp, color = extraColors.subText)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(-2, -1, 0, 1, 2).forEach { off ->
+                            FilterChip(
+                                selected = preferences.hijriOffsetDays == off,
+                                onClick = { onHijriOffsetChange(off) },
+                                label = { Text(if (off > 0) "+$off দিন" else "$off দিন") }
+                            )
+                        }
+                    }
                 }
             }
 

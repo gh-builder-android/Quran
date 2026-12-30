@@ -18,6 +18,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +67,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -92,6 +96,7 @@ import com.quran.arabic.bangla.data.AppThemeMode
 import com.quran.arabic.bangla.data.ArabicFontOption
 import com.quran.arabic.bangla.data.Ayah
 import com.quran.arabic.bangla.data.BookmarkMeta
+import com.quran.arabic.bangla.data.IslamicData
 import com.quran.arabic.bangla.data.PlaybackState
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.SleepTimerOption
@@ -104,9 +109,11 @@ import com.quran.arabic.bangla.ui.components.JumpAyahDialog
 import com.quran.arabic.bangla.ui.components.MiniAudioBar
 import com.quran.arabic.bangla.ui.components.QuickAppearanceSheet
 import com.quran.arabic.bangla.ui.components.ShaneNuzulSheet
+import com.quran.arabic.bangla.ui.components.ShareCardDialog
 import com.quran.arabic.bangla.ui.components.SurahBannerCard
 import com.quran.arabic.bangla.ui.components.TafsirBottomSheet
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -158,6 +165,18 @@ fun ReaderScreen(
     var showShaneNuzulSheet by remember { mutableStateOf(false) }
     var editingBookmarkAyah by remember { mutableStateOf<Ayah?>(null) }
     var tafsirAyah by remember { mutableStateOf<Ayah?>(null) }
+    var shareCardAyah by remember { mutableStateOf<Ayah?>(null) }
+    var focusMode by remember { mutableStateOf(false) }
+    var fullScreenMode by remember { mutableStateOf(false) }
+    var autoScrollActive by remember { mutableStateOf(false) }
+    var autoScrollSpeed by remember { mutableFloatStateOf(1.2f) }
+
+    LaunchedEffect(autoScrollActive, autoScrollSpeed) {
+        while (autoScrollActive) {
+            listState.scrollBy(autoScrollSpeed)
+            delay(24L)
+        }
+    }
 
     val isPlayingArabicThisSurah =
         playbackState.isPlaying && !playbackState.isBanglaSurahAudio && playbackState.surah == surah.id
@@ -214,6 +233,7 @@ fun ReaderScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            AnimatedVisibility(visible = !fullScreenMode) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -305,6 +325,20 @@ fun ReaderScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text(if (focusMode) "সাধারণ রিডিং মোড" else "ফোকাস/মুসহাফ মোড (শুধু আরবি)") },
+                                onClick = {
+                                    showMenu = false
+                                    focusMode = !focusMode
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (autoScrollActive) "অটো-স্ক্রল বন্ধ করুন" else "অটো-স্ক্রল চালু করুন") },
+                                onClick = {
+                                    showMenu = false
+                                    autoScrollActive = !autoScrollActive
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_jump_ayah)) },
                                 onClick = {
                                     showMenu = false
@@ -329,6 +363,7 @@ fun ReaderScreen(
                     }
                 }
             }
+            }
 
             LazyColumn(
                 state = listState,
@@ -345,6 +380,14 @@ fun ReaderScreen(
                     .weight(1f)
                     .align(Alignment.CenterHorizontally)
                     .navigationBarsPadding()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                fullScreenMode = !fullScreenMode
+                                onToast(if (fullScreenMode) "ফুল-স্ক্রিন চালু (আবার ডাবল-ট্যাপে ফিরুন)" else "সাধারণ ভিউ")
+                            }
+                        )
+                    }
                     .testTag("reader_list")
             ) {
                 item(key = "header_${surah.id}") {
@@ -397,6 +440,7 @@ fun ReaderScreen(
                     AyahCard(
                         ayah = ayah,
                         preferences = preferences,
+                        focusMode = focusMode,
                         isPlaying = isPlayingThisAyah,
                         isPaused = isPlayingThisAyah && playbackState.isPaused,
                         isBookmarked = isBookmarked,
@@ -418,12 +462,7 @@ fun ReaderScreen(
                             cm.setPrimaryClip(ClipData.newPlainText("ayah", QuranText.shareText(surah, ayah)))
                             onToast(copiedMsg)
                         },
-                        onShare = {
-                            val intent = Intent(Intent.ACTION_SEND)
-                                .setType("text/plain")
-                                .putExtra(Intent.EXTRA_TEXT, QuranText.shareText(surah, ayah))
-                            context.startActivity(Intent.createChooser(intent, shareChooserTitle))
-                        }
+                        onShare = { shareCardAyah = ayah }
                     )
                 }
 
@@ -499,6 +538,63 @@ fun ReaderScreen(
                 }
             )
         }
+
+        // Floating Auto-Scroll Control Pill
+        AnimatedVisibility(
+            visible = autoScrollActive,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (showMiniBar) 132.dp else 18.dp, start = 16.dp, end = 16.dp)
+                .navigationBarsPadding()
+        ) {
+            Surface(
+                color = extraColors.headerBg,
+                shape = RoundedCornerShape(24.dp),
+                tonalElevation = 6.dp
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text("অটো-স্ক্রল", color = extraColors.headerFg, fontFamily = banglaFont, fontSize = 12.sp)
+                    androidx.compose.material3.TextButton(
+                        onClick = { autoScrollSpeed = (autoScrollSpeed - 0.5f).coerceAtLeast(0.5f) }
+                    ) { Text("−", color = extraColors.headerAccent, fontSize = 18.sp) }
+                    Text(
+                        text = "${String.format(java.util.Locale.US, "%.1f", autoScrollSpeed)}x",
+                        color = extraColors.headerAccent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = { autoScrollSpeed = (autoScrollSpeed + 0.5f).coerceAtMost(4.0f) }
+                    ) { Text("+", color = extraColors.headerAccent, fontSize = 18.sp) }
+                    androidx.compose.material3.TextButton(
+                        onClick = { autoScrollActive = false }
+                    ) { Text("বন্ধ", color = extraColors.headerFg, fontFamily = banglaFont, fontSize = 12.sp) }
+                }
+            }
+        }
+    }
+
+    shareCardAyah?.let { ayah ->
+        ShareCardDialog(
+            surah = surah,
+            ayah = ayah,
+            useBanglaDigits = preferences.useBanglaDigits,
+            banglaFont = banglaFont,
+            onShareTextOnly = {
+                val intent = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, QuranText.shareText(surah, ayah))
+                context.startActivity(Intent.createChooser(intent, shareChooserTitle))
+            },
+            onToast = onToast,
+            onDismiss = { shareCardAyah = null }
+        )
     }
 
     if (showShaneNuzulSheet) {
@@ -583,6 +679,7 @@ private fun AyahCard(
     isPaused: Boolean,
     isBookmarked: Boolean,
     bookmarkMeta: BookmarkMeta?,
+    focusMode: Boolean = false,
     arabicFont: FontFamily,
     banglaFont: FontFamily,
     onPlay: () -> Unit,
@@ -594,6 +691,7 @@ private fun AyahCard(
 ) {
     val extraColors = LocalQuranColors.current
     val accent = extraColors.accent
+    val isSajdah = IslamicData.isSajdahAyah(ayah.surah, ayah.num)
 
     // Smooth animated highlight transition when playback advances from one ayah to the next
     val animatedCardColor by animateColorAsState(
@@ -620,15 +718,31 @@ private fun AyahCard(
             )
             .testTag("ayah_card_${ayah.surah}_${ayah.num}")
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = if (focusMode) 12.dp else 2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "${QuranText.bnNum(ayah.surah)}:${QuranText.bnNum(ayah.num)}",
+                    text = "${QuranText.formatNum(ayah.surah, preferences.useBanglaDigits)}:${QuranText.formatNum(ayah.num, preferences.useBanglaDigits)}",
                     color = if (isPlaying) accent else extraColors.subText,
                     fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f)
                 )
+                if (isSajdah) {
+                    Surface(
+                        color = extraColors.arabicAccent.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.padding(end = 6.dp)
+                    ) {
+                        Text(
+                            text = "۩ সিজদা",
+                            color = extraColors.arabicAccent,
+                            fontFamily = banglaFont,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 AnimatedVisibility(
                     visible = isPlaying,
                     enter = fadeIn(tween(250)),
@@ -672,7 +786,7 @@ private fun AyahCard(
                 )
             }
 
-            if (preferences.showBangla) {
+            if (!focusMode && preferences.showBangla) {
                 Text(
                     text = ayah.bn,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -683,7 +797,7 @@ private fun AyahCard(
                 )
             }
 
-            if (preferences.showEnglish) {
+            if (!focusMode && preferences.showEnglish) {
                 val enSize = (preferences.textFontSize - 2).coerceAtLeast(11)
                 Text(
                     text = ayah.en,
@@ -694,7 +808,7 @@ private fun AyahCard(
                 )
             }
 
-            if (!bookmarkMeta?.note.isNullOrEmpty()) {
+            if (!focusMode && !bookmarkMeta?.note.isNullOrEmpty()) {
                 Surface(
                     color = extraColors.badgeBg,
                     shape = RoundedCornerShape(8.dp),
@@ -713,49 +827,51 @@ private fun AyahCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            if (!focusMode) {
+                Spacer(modifier = Modifier.height(4.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                AyahIconAction(
-                    icon = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                    label = if (isPlaying) "থামান" else "শুনুন",
-                    color = accent,
-                    onClick = onPlay,
-                    testTag = "play_ayah_${ayah.num}",
-                    modifier = Modifier.weight(1f)
-                )
-                AyahIconAction(
-                    icon = Icons.Filled.MenuBook,
-                    label = "তাফসীর",
-                    color = accent,
-                    onClick = onTafsir,
-                    testTag = "tafsir_ayah_${ayah.num}",
-                    modifier = Modifier.weight(1f)
-                )
-                AyahIconAction(
-                    icon = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                    label = "বুক",
-                    color = accent,
-                    onClick = onBookmarkClick,
-                    testTag = "bookmark_ayah_${ayah.num}",
-                    modifier = Modifier.weight(0.85f)
-                )
-                AyahIconAction(
-                    icon = Icons.Filled.ContentCopy,
-                    label = "কপি",
-                    color = accent,
-                    onClick = onCopy,
-                    testTag = "copy_ayah_${ayah.num}",
-                    modifier = Modifier.weight(0.75f)
-                )
-                AyahIconAction(
-                    icon = Icons.Filled.Share,
-                    label = "শেয়ার",
-                    color = accent,
-                    onClick = onShare,
-                    testTag = "share_ayah_${ayah.num}",
-                    modifier = Modifier.weight(0.85f)
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    AyahIconAction(
+                        icon = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                        label = if (isPlaying) "থামান" else "শুনুন",
+                        color = accent,
+                        onClick = onPlay,
+                        testTag = "play_ayah_${ayah.num}",
+                        modifier = Modifier.weight(1f)
+                    )
+                    AyahIconAction(
+                        icon = Icons.Filled.MenuBook,
+                        label = "তাফসীর",
+                        color = accent,
+                        onClick = onTafsir,
+                        testTag = "tafsir_ayah_${ayah.num}",
+                        modifier = Modifier.weight(1f)
+                    )
+                    AyahIconAction(
+                        icon = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                        label = "বুক",
+                        color = accent,
+                        onClick = onBookmarkClick,
+                        testTag = "bookmark_ayah_${ayah.num}",
+                        modifier = Modifier.weight(0.85f)
+                    )
+                    AyahIconAction(
+                        icon = Icons.Filled.ContentCopy,
+                        label = "কপি",
+                        color = accent,
+                        onClick = onCopy,
+                        testTag = "copy_ayah_${ayah.num}",
+                        modifier = Modifier.weight(0.75f)
+                    )
+                    AyahIconAction(
+                        icon = Icons.Filled.Share,
+                        label = "কার্ড",
+                        color = accent,
+                        onClick = onShare,
+                        testTag = "share_ayah_${ayah.num}",
+                        modifier = Modifier.weight(0.85f)
+                    )
+                }
             }
         }
     }

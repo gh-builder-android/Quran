@@ -86,15 +86,26 @@ class AlarmActivity : ComponentActivity() {
         }
 
         activeReminderId = intent.getIntExtra(ReminderScheduler.EXTRA_REMINDER_ID, -1)
+        val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
         val reminder = ReminderStore(this).getById(activeReminderId)
         val prefs = PreferencesStore(this).state.value
 
         startAlarmSound(reminder, prefs.reciterId)
         startVibration()
 
-        val label = reminder?.label ?: "কুরআন তিলাওয়াতের সময়"
+        val label = if (isTest) {
+            "টেস্ট অ্যালার্ম (${reminder?.label ?: "সিস্টেম সাউন্ড"})"
+        } else {
+            reminder?.label ?: "কুরআন তিলাওয়াতের সময়"
+        }
         val timeText = if (reminder != null) {
-            String.format(Locale.US, "%02d:%02d", reminder.hour, reminder.minute)
+            QuranReminder.formatTimeDisplay(
+                hour24 = reminder.hour,
+                minute = reminder.minute,
+                use24Hour = prefs.use24HourTime,
+                useBanglaDigits = prefs.useBanglaDigits,
+                includePeriodBn = true
+            )
         } else ""
         val openSurahId = reminder?.openSurahId ?: 1
 
@@ -193,6 +204,10 @@ class AlarmActivity : ComponentActivity() {
         stopAlarmAndDismissNotification()
         super.onDestroy()
     }
+
+    companion object {
+        const val EXTRA_IS_TEST = "extra_is_test"
+    }
 }
 
 @Composable
@@ -235,8 +250,9 @@ private fun AlarmScreenContent(
                 Text(
                     text = timeText,
                     color = extraColors.headerAccent,
-                    fontSize = 48.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
                 )
             }
 

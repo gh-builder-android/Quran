@@ -69,18 +69,28 @@ import com.quran.arabic.bangla.ui.QuranViewModel
 import com.quran.arabic.bangla.ui.components.MiniAudioBar
 import com.quran.arabic.bangla.ui.screens.AudioManagerScreen
 import com.quran.arabic.bangla.ui.screens.BookmarksScreen
+import com.quran.arabic.bangla.ui.screens.HijriCalendarScreen
 import com.quran.arabic.bangla.ui.screens.HomeScreen
+import com.quran.arabic.bangla.ui.screens.KhatamTrackerScreen
+import com.quran.arabic.bangla.ui.screens.PrayerQiblaScreen
+import com.quran.arabic.bangla.ui.screens.RabbanaDuasScreen
 import com.quran.arabic.bangla.ui.screens.ReaderScreen
+import com.quran.arabic.bangla.ui.screens.ReadingHistoryScreen
 import com.quran.arabic.bangla.ui.screens.RemindersScreen
+import com.quran.arabic.bangla.ui.screens.SajdahListScreen
 import com.quran.arabic.bangla.ui.screens.SettingsScreen
 import com.quran.arabic.bangla.ui.screens.SetupWizardScreen
 import com.quran.arabic.bangla.ui.screens.SourcesScreen
 import com.quran.arabic.bangla.ui.screens.TafsirLibraryScreen
+import com.quran.arabic.bangla.ui.screens.TasbihScreen
+import com.quran.arabic.bangla.ui.screens.ToolsHubScreen
+import com.quran.arabic.bangla.ui.screens.WidgetConfigScreen
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import com.quran.arabic.bangla.ui.theme.QuranTheme
 import com.quran.arabic.bangla.ui.theme.paletteFor
 import com.quran.arabic.bangla.ui.theme.rememberArabicFontFamily
 import com.quran.arabic.bangla.ui.theme.rememberBanglaFontFamily
+import com.quran.arabic.bangla.widget.WidgetConfigStore
 
 private const val ROUTE_HOME = "home"
 private const val ROUTE_TAFSIR = "tafsir"
@@ -91,6 +101,15 @@ private const val ROUTE_READER = "reader/{surahId}/{ayah}"
 private const val ROUTE_AUDIO_PUSH = "audio_push"
 private const val ROUTE_REMINDERS = "reminders"
 private const val ROUTE_SOURCES = "sources"
+private const val ROUTE_TOOLS = "tools"
+private const val ROUTE_PRAYER_QIBLA = "prayer_qibla"
+private const val ROUTE_KHATAM = "khatam"
+private const val ROUTE_TASBIH = "tasbih"
+private const val ROUTE_DUAS = "duas"
+private const val ROUTE_SAJDAH = "sajdah"
+private const val ROUTE_HIJRI = "hijri"
+private const val ROUTE_HISTORY = "history"
+private const val ROUTE_WIDGET_CONFIG = "widget_config"
 
 private data class BottomNavTab(
     val route: String,
@@ -109,6 +128,7 @@ private val bottomNavTabs = listOf(
 
 class MainActivity : ComponentActivity() {
     private val pendingOpenSurahId = mutableIntStateOf(0)
+    private val pendingOpenAyahNum = mutableIntStateOf(1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,9 +136,14 @@ class MainActivity : ComponentActivity() {
         consumeOpenSurahExtra(intent)
         setContent {
             val openSurahId by pendingOpenSurahId
+            val openAyahNum by pendingOpenAyahNum
             QuranApp(
                 pendingOpenSurahId = openSurahId,
-                onOpenSurahConsumed = { pendingOpenSurahId.intValue = 0 },
+                pendingOpenAyahNum = openAyahNum,
+                onOpenSurahConsumed = {
+                    pendingOpenSurahId.intValue = 0
+                    pendingOpenAyahNum.intValue = 1
+                },
                 onStatusBarColorChanged = { headerColorArgb ->
                     enableEdgeToEdge(
                         statusBarStyle = SystemBarStyle.dark(headerColorArgb),
@@ -142,7 +167,9 @@ class MainActivity : ComponentActivity() {
         val surahId = intent?.getIntExtra("open_surah_id", 0) ?: 0
         if (surahId in 1..114) {
             pendingOpenSurahId.intValue = surahId
+            pendingOpenAyahNum.intValue = (intent?.getIntExtra("open_ayah_num", 1) ?: 1).coerceAtLeast(1)
             intent?.removeExtra("open_surah_id")
+            intent?.removeExtra("open_ayah_num")
         }
     }
 }
@@ -150,6 +177,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun QuranApp(
     pendingOpenSurahId: Int,
+    pendingOpenAyahNum: Int,
     onOpenSurahConsumed: () -> Unit,
     onStatusBarColorChanged: (Int) -> Unit,
     viewModel: QuranViewModel = viewModel()
@@ -273,9 +301,11 @@ private fun QuranApp(
                     val bismillah = remember(state.surahs) { state.surahs[0].ayahs[0].ar }
                     val extraColors = LocalQuranColors.current
 
-                    LaunchedEffect(pendingOpenSurahId) {
+                    LaunchedEffect(pendingOpenSurahId, pendingOpenAyahNum) {
                         if (pendingOpenSurahId in 1..state.surahs.size) {
-                            navController.navigate("reader/$pendingOpenSurahId/1") {
+                            val maxAyah = state.surahs[pendingOpenSurahId - 1].count
+                            val targetAyah = pendingOpenAyahNum.coerceIn(1, maxAyah)
+                            navController.navigate("reader/$pendingOpenSurahId/$targetAyah") {
                                 launchSingleTop = true
                             }
                             onOpenSurahConsumed()
@@ -306,7 +336,14 @@ private fun QuranApp(
                                         onSearchQueryChange = viewModel::updateSearchQuery,
                                         onOpenSurah = { surahId, ayah ->
                                             navController.navigate("reader/$surahId/$ayah") { launchSingleTop = true }
-                                        }
+                                        },
+                                        onOpenTools = {
+                                            navController.navigate(ROUTE_TOOLS) { launchSingleTop = true }
+                                        },
+                                        onOpenWidgetConfig = {
+                                            navController.navigate(ROUTE_WIDGET_CONFIG) { launchSingleTop = true }
+                                        },
+                                        onToast = viewModel::emitToast
                                     )
                                 }
 
@@ -406,10 +443,22 @@ private fun QuranApp(
                                             ensureNotificationPermission()
                                             navController.navigate(ROUTE_REMINDERS)
                                         },
+                                        onOpenWidgetConfig = {
+                                            navController.navigate(ROUTE_WIDGET_CONFIG) { launchSingleTop = true }
+                                        },
+                                        onOpenTools = {
+                                            navController.navigate(ROUTE_TOOLS) { launchSingleTop = true }
+                                        },
                                         onOpenSources = {
                                             viewModel.loadLicenses()
                                             navController.navigate(ROUTE_SOURCES)
                                         },
+                                        onUse24HourChange = viewModel::setUse24HourTime,
+                                        onUseBanglaDigitsChange = viewModel::setUseBanglaDigits,
+                                        onHijriOffsetChange = viewModel::setHijriOffsetDays,
+                                        onAutoPlayBanglaChange = viewModel::setAutoPlayBanglaAfterArabic,
+                                        onExportBackup = viewModel::exportBackup,
+                                        onImportBackup = viewModel::importBackup,
                                         currentVersionName = viewModel.currentVersionName,
                                         updateState = updateState,
                                         onCheckUpdate = viewModel::checkForUpdates,
@@ -425,7 +474,10 @@ private fun QuranApp(
                                         surahs = state.surahs,
                                         reminders = reminders,
                                         reciterId = preferences.reciterId,
+                                        use24HourTime = preferences.use24HourTime,
+                                        useBanglaDigits = preferences.useBanglaDigits,
                                         banglaFont = banglaFont,
+                                        onToggle24HourTime = viewModel::setUse24HourTime,
                                         onBack = { navController.popBackStack() },
                                         onSaveReminder = { reminder ->
                                             ensureNotificationPermission()
@@ -540,6 +592,128 @@ private fun QuranApp(
                                         licensesText = licensesText ?: "",
                                         onBack = { navController.popBackStack() },
                                         onError = viewModel::emitToast
+                                    )
+                                }
+
+                                composable(ROUTE_TOOLS) {
+                                    ToolsHubScreen(
+                                        preferences = preferences,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenPrayerQibla = { navController.navigate(ROUTE_PRAYER_QIBLA) { launchSingleTop = true } },
+                                        onOpenKhatam = { navController.navigate(ROUTE_KHATAM) { launchSingleTop = true } },
+                                        onOpenTasbih = { navController.navigate(ROUTE_TASBIH) { launchSingleTop = true } },
+                                        onOpenDuas = { navController.navigate(ROUTE_DUAS) { launchSingleTop = true } },
+                                        onOpenSajdah = { navController.navigate(ROUTE_SAJDAH) { launchSingleTop = true } },
+                                        onOpenHijri = { navController.navigate(ROUTE_HIJRI) { launchSingleTop = true } },
+                                        onOpenHistory = { navController.navigate(ROUTE_HISTORY) { launchSingleTop = true } },
+                                        onOpenWidgetConfig = { navController.navigate(ROUTE_WIDGET_CONFIG) { launchSingleTop = true } },
+                                        onOpenReminders = {
+                                            ensureNotificationPermission()
+                                            navController.navigate(ROUTE_REMINDERS) { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_PRAYER_QIBLA) {
+                                    PrayerQiblaScreen(
+                                        preferences = preferences,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onSelectLocation = viewModel::setPrayerLocation,
+                                        onSelectMethod = viewModel::setPrayerMethod,
+                                        onToggleHanafi = viewModel::setPrayerAsrHanafi,
+                                        onToast = viewModel::emitToast
+                                    )
+                                }
+
+                                composable(ROUTE_KHATAM) {
+                                    KhatamTrackerScreen(
+                                        preferences = preferences,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onSetGoalDays = viewModel::setKhatamGoalDays,
+                                        onLogAyahs = viewModel::logKhatamAyahs,
+                                        onReset = viewModel::resetKhatam
+                                    )
+                                }
+
+                                composable(ROUTE_TASBIH) {
+                                    TasbihScreen(
+                                        preferences = preferences,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onIncrement = viewModel::incrementTasbih,
+                                        onReset = viewModel::resetTasbihCount,
+                                        onSelectDhikr = viewModel::setTasbihDhikr,
+                                        onSetTarget = viewModel::setTasbihTarget
+                                    )
+                                }
+
+                                composable(ROUTE_DUAS) {
+                                    RabbanaDuasScreen(
+                                        surahs = state.surahs,
+                                        useBanglaDigits = preferences.useBanglaDigits,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenAyah = { surahId, ayahNum ->
+                                            navController.navigate("reader/$surahId/$ayahNum") { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_SAJDAH) {
+                                    SajdahListScreen(
+                                        surahs = state.surahs,
+                                        useBanglaDigits = preferences.useBanglaDigits,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenAyah = { surahId, ayahNum ->
+                                            navController.navigate("reader/$surahId/$ayahNum") { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_HIJRI) {
+                                    HijriCalendarScreen(
+                                        preferences = preferences,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onSetHijriOffset = viewModel::setHijriOffsetDays
+                                    )
+                                }
+
+                                composable(ROUTE_HISTORY) {
+                                    ReadingHistoryScreen(
+                                        surahs = state.surahs,
+                                        history = preferences.readingHistory,
+                                        useBanglaDigits = preferences.useBanglaDigits,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenAyah = { surahId, ayahNum ->
+                                            navController.navigate("reader/$surahId/$ayahNum") { launchSingleTop = true }
+                                        },
+                                        onClearHistory = viewModel::clearReadingHistory
+                                    )
+                                }
+
+                                composable(ROUTE_WIDGET_CONFIG) {
+                                    val initialCfg = remember { WidgetConfigStore(context).load() }
+                                    WidgetConfigScreen(
+                                        initialConfig = initialCfg,
+                                        surahs = state.surahs,
+                                        preferences = preferences,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        isLaunchedFromLauncher = false,
+                                        onBack = { navController.popBackStack() },
+                                        onSaveAndApply = { cfg ->
+                                            viewModel.saveWidgetConfig(cfg)
+                                            navController.popBackStack()
+                                        }
                                     )
                                 }
                             }

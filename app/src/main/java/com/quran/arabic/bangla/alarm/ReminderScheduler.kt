@@ -95,7 +95,16 @@ object ReminderScheduler {
         )
     }
 
-    private fun computeNextTriggerMillis(hour: Int, minute: Int, days: Set<Int>): Long {
+    fun getNextUpcomingReminder(reminders: List<QuranReminder>): Pair<QuranReminder, Long>? {
+        val now = System.currentTimeMillis()
+        return reminders
+            .filter { it.enabled && it.daysOfWeek.isNotEmpty() }
+            .map { it to computeNextTriggerMillis(it.hour, it.minute, it.daysOfWeek) }
+            .filter { it.second > now }
+            .minByOrNull { it.second }
+    }
+
+    fun computeNextTriggerMillis(hour: Int, minute: Int, days: Set<Int>): Long {
         val now = Calendar.getInstance()
         for (offset in 0..7) {
             val candidate = Calendar.getInstance().apply {

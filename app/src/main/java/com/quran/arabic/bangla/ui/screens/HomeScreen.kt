@@ -1,5 +1,10 @@
 package com.quran.arabic.bangla.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,7 +34,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -61,10 +70,12 @@ import androidx.compose.ui.unit.sp
 import com.quran.arabic.bangla.R
 import com.quran.arabic.bangla.data.HomeRow
 import com.quran.arabic.bangla.data.HomeTab
+import com.quran.arabic.bangla.data.IslamicData
 import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.data.SearchSummary
 import com.quran.arabic.bangla.data.Surah
 import com.quran.arabic.bangla.data.UserPreferences
+import com.quran.arabic.bangla.ui.components.QuickGoToDialog
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 
 private val SEARCH_SUGGESTIONS = listOf(
@@ -89,12 +100,34 @@ fun HomeScreen(
     banglaFont: FontFamily,
     onTabSelected: (HomeTab) -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onOpenSurah: (surahId: Int, ayah: Int) -> Unit
+    onOpenSurah: (surahId: Int, ayah: Int) -> Unit,
+    onOpenTools: () -> Unit = {},
+    onOpenWidgetConfig: () -> Unit = {},
+    onToast: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val extraColors = LocalQuranColors.current
     val trimmedQuery = searchQuery.trim()
     val isSearching = trimmedQuery.isNotEmpty()
     var filterSurahId by remember(trimmedQuery) { mutableIntStateOf(0) }
+    var showGoToDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
+
+    val hijriInfo = remember(preferences.hijriOffsetDays, preferences.useBanglaDigits) {
+        IslamicData.getHijriDate(preferences.hijriOffsetDays, preferences.useBanglaDigits)
+    }
+    val specialShortcuts = remember { IslamicData.currentSpecialShortcuts() }
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                onSearchQueryChange(spoken)
+            }
+        }
+    }
 
     val displayedRows = remember(rows, isSearching, filterSurahId) {
         if (isSearching && filterSurahId > 0) {
@@ -149,10 +182,24 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "১১৪ সূরা · ৬,২৩৬ আয়াত · অফলাইন",
+                                text = hijriInfo.formattedBn,
                                 color = extraColors.headerAccent,
                                 fontFamily = banglaFont,
                                 fontSize = 11.sp
+                            )
+                        }
+                        IconButton(onClick = onOpenWidgetConfig) {
+                            Icon(
+                                imageVector = Icons.Filled.Widgets,
+                                contentDescription = "উইজেট কাস্টমাইজার",
+                                tint = extraColors.headerAccent
+                            )
+                        }
+                        IconButton(onClick = onOpenTools) {
+                            Icon(
+                                imageVector = Icons.Filled.Explore,
+                                contentDescription = "ইসলামিক টুলস",
+                                tint = extraColors.headerFg
                             )
                         }
                     }
@@ -236,16 +283,40 @@ fun HomeScreen(
                                 }
                             },
                             trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { onSearchQueryChange("") },
-                                        modifier = Modifier.testTag("clear_search_button")
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Close,
-                                            contentDescription = stringResource(R.string.clear_search),
-                                            tint = extraColors.subText
-                                        )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { onSearchQueryChange("") },
+                                            modifier = Modifier.testTag("clear_search_button")
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Close,
+                                                contentDescription = stringResource(R.string.clear_search),
+                                                tint = extraColors.subText
+                                            )
+                                        }
+                                    } else {
+                                        IconButton(
+                                            onClick = {
+                                                try {
+                                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+                                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "বাংলা শব্দ বা সূরার নাম বলুন")
+                                                    }
+                                                    voiceLauncher.launch(intent)
+                                                } catch (_: Exception) {
+                                                    onToast("এই ডিভাইসে ভয়েস সার্চ পাওয়া যায়নি")
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("voice_search_button")
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Mic,
+                                                contentDescription = "ভয়েস সার্চ",
+                                                tint = extraColors.accent
+                                            )
+                                        }
                                     }
                                 }
                             },
@@ -267,6 +338,40 @@ fun HomeScreen(
 
                         if (!isSearching) {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    Surface(
+                                        color = extraColors.playingCardBg,
+                                        shape = RoundedCornerShape(18.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 34.dp)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .clickable { showGoToDialog = true }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("দ্রুত যান (Go To)", fontFamily = banglaFont, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = extraColors.accent)
+                                        }
+                                    }
+                                }
+                                item {
+                                    Surface(
+                                        color = extraColors.playingCardBg,
+                                        shape = RoundedCornerShape(18.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 34.dp)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .clickable(onClick = onOpenTools)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("ইসলামিক টুলস", fontFamily = banglaFont, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = extraColors.accent)
+                                        }
+                                    }
+                                }
                                 items(SEARCH_SUGGESTIONS) { chip ->
                                     Surface(
                                         color = MaterialTheme.colorScheme.surface,
@@ -285,6 +390,36 @@ fun HomeScreen(
                                                 text = chip,
                                                 fontFamily = banglaFont,
                                                 fontSize = 12.sp,
+                                                color = extraColors.subText
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(specialShortcuts) { sc ->
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .border(0.8.dp, extraColors.divider, RoundedCornerShape(12.dp))
+                                            .clickable { onOpenSurah(sc.surahId, sc.ayahNum) }
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                            Text(
+                                                text = sc.titleBn,
+                                                fontFamily = banglaFont,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = extraColors.accent
+                                            )
+                                            Text(
+                                                text = sc.subtitleBn,
+                                                fontFamily = banglaFont,
+                                                fontSize = 10.sp,
                                                 color = extraColors.subText
                                             )
                                         }
@@ -433,6 +568,16 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showGoToDialog) {
+        QuickGoToDialog(
+            surahs = surahs,
+            banglaFont = banglaFont,
+            onJump = onOpenSurah,
+            onInvalid = onToast,
+            onDismiss = { showGoToDialog = false }
+        )
     }
 }
 

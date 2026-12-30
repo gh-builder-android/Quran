@@ -43,4 +43,7 @@
     <string name="meccan_label">মাক্কী</string>
     <string name="medinan_label">মাদানী</string>
     <string name="ayah_unit">আয়াত</string>
+    <string name="widget_description">দৈনিক কুরআনের আয়াত, হিজরি তারিখ ও নামাজের সময়সহ কাস্টমাইজযোগ্য হোম-স্ক্রিন উইজেট</string>
+    <string name="widget_refresh">নতুন আয়াত লোড করুন</string>
+    <string name="widget_customize">উইজেট কাস্টমাইজ করুন</string>
 </resources>
