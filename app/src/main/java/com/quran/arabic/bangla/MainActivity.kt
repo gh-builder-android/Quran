@@ -1,6 +1,7 @@
 package com.quran.arabic.bangla
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -39,7 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -68,6 +71,7 @@ import com.quran.arabic.bangla.ui.screens.AudioManagerScreen
 import com.quran.arabic.bangla.ui.screens.BookmarksScreen
 import com.quran.arabic.bangla.ui.screens.HomeScreen
 import com.quran.arabic.bangla.ui.screens.ReaderScreen
+import com.quran.arabic.bangla.ui.screens.RemindersScreen
 import com.quran.arabic.bangla.ui.screens.SettingsScreen
 import com.quran.arabic.bangla.ui.screens.SetupWizardScreen
 import com.quran.arabic.bangla.ui.screens.SourcesScreen
@@ -85,6 +89,7 @@ private const val ROUTE_BOOKMARKS = "bookmarks"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_READER = "reader/{surahId}/{ayah}"
 private const val ROUTE_AUDIO_PUSH = "audio_push"
+private const val ROUTE_REMINDERS = "reminders"
 private const val ROUTE_SOURCES = "sources"
 
 private data class BottomNavTab(
@@ -103,11 +108,17 @@ private val bottomNavTabs = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private val pendingOpenSurahId = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        consumeOpenSurahExtra(intent)
         setContent {
+            val openSurahId by pendingOpenSurahId
             QuranApp(
+                pendingOpenSurahId = openSurahId,
+                onOpenSurahConsumed = { pendingOpenSurahId.intValue = 0 },
                 onStatusBarColorChanged = { headerColorArgb ->
                     enableEdgeToEdge(
                         statusBarStyle = SystemBarStyle.dark(headerColorArgb),
@@ -120,20 +131,38 @@ class MainActivity : ComponentActivity() {
             )
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeOpenSurahExtra(intent)
+    }
+
+    private fun consumeOpenSurahExtra(intent: Intent?) {
+        val surahId = intent?.getIntExtra("open_surah_id", 0) ?: 0
+        if (surahId in 1..114) {
+            pendingOpenSurahId.intValue = surahId
+            intent?.removeExtra("open_surah_id")
+        }
+    }
 }
 
 @Composable
 private fun QuranApp(
+    pendingOpenSurahId: Int,
+    onOpenSurahConsumed: () -> Unit,
     onStatusBarColorChanged: (Int) -> Unit,
     viewModel: QuranViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     val loadState by viewModel.loadState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val bookmarkFilter by viewModel.bookmarkFilter.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val searchSummary by viewModel.searchSummary.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
     val tafsirDownloadState by viewModel.tafsirDownloadState.collectAsStateWithLifecycle()
@@ -244,6 +273,15 @@ private fun QuranApp(
                     val bismillah = remember(state.surahs) { state.surahs[0].ayahs[0].ar }
                     val extraColors = LocalQuranColors.current
 
+                    LaunchedEffect(pendingOpenSurahId) {
+                        if (pendingOpenSurahId in 1..state.surahs.size) {
+                            navController.navigate("reader/$pendingOpenSurahId/1") {
+                                launchSingleTop = true
+                            }
+                            onOpenSurahConsumed()
+                        }
+                    }
+
                     Column(modifier = Modifier.fillMaxSize()) {
                         Box(modifier = Modifier.weight(1f)) {
                             NavHost(
@@ -251,8 +289,8 @@ private fun QuranApp(
                                 startDestination = ROUTE_HOME
                             ) {
                                 composable(ROUTE_HOME) {
-                                    val displayedRows = remember(state.surahs, selectedTab, searchQuery, searchResults) {
-                                        if (searchQuery.trim().isNotEmpty()) searchResults
+                                    val displayedRows = remember(state.surahs, selectedTab, searchQuery, searchSummary) {
+                                        if (searchQuery.trim().isNotEmpty()) searchSummary.rows
                                         else viewModel.buildHomeRows(state.surahs, selectedTab)
                                     }
                                     HomeScreen(
@@ -260,6 +298,7 @@ private fun QuranApp(
                                         preferences = preferences,
                                         selectedTab = selectedTab,
                                         searchQuery = searchQuery,
+                                        searchSummary = searchSummary,
                                         rows = displayedRows,
                                         arabicFont = arabicFont,
                                         banglaFont = banglaFont,
@@ -363,10 +402,37 @@ private fun QuranApp(
                                             viewModel.refreshStorageStats()
                                             navController.navigate(ROUTE_AUDIO_PUSH)
                                         },
+                                        onOpenReminders = {
+                                            ensureNotificationPermission()
+                                            navController.navigate(ROUTE_REMINDERS)
+                                        },
                                         onOpenSources = {
                                             viewModel.loadLicenses()
                                             navController.navigate(ROUTE_SOURCES)
                                         },
+                                        currentVersionName = viewModel.currentVersionName,
+                                        updateState = updateState,
+                                        onCheckUpdate = viewModel::checkForUpdates,
+                                        onDownloadUpdate = viewModel::downloadUpdate,
+                                        onInstallUpdate = viewModel::installDownloadedUpdate,
+                                        onDismissUpdateDialog = viewModel::dismissUpdateDialog,
+                                        onToast = viewModel::emitToast
+                                    )
+                                }
+
+                                composable(ROUTE_REMINDERS) {
+                                    RemindersScreen(
+                                        surahs = state.surahs,
+                                        reminders = reminders,
+                                        reciterId = preferences.reciterId,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onSaveReminder = { reminder ->
+                                            ensureNotificationPermission()
+                                            viewModel.saveReminder(reminder)
+                                        },
+                                        onDeleteReminder = viewModel::deleteReminder,
+                                        onDownloadAlarmAyah = viewModel::downloadAlarmAyah,
                                         onToast = viewModel::emitToast
                                     )
                                 }

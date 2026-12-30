@@ -26,8 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -40,12 +42,18 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -76,6 +84,9 @@ import com.quran.arabic.bangla.data.UserPreferences
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import com.quran.arabic.bangla.ui.theme.paletteFor
 import com.quran.arabic.bangla.ui.theme.rememberArabicFontFamily
+import com.quran.arabic.bangla.update.AppUpdateState
+import com.quran.arabic.bangla.update.ReleaseInfo
+import java.io.File
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -105,7 +116,14 @@ fun SettingsScreen(
     onDeleteNuzulEdition: (String) -> Unit,
     onOpenSetupGuide: () -> Unit,
     onOpenAudioManager: () -> Unit,
+    onOpenReminders: () -> Unit,
     onOpenSources: () -> Unit,
+    currentVersionName: String,
+    updateState: AppUpdateState,
+    onCheckUpdate: () -> Unit,
+    onDownloadUpdate: (ReleaseInfo) -> Unit,
+    onInstallUpdate: (File) -> Unit,
+    onDismissUpdateDialog: () -> Unit,
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -201,6 +219,20 @@ fun SettingsScreen(
                         subtitle = "অডিও: ${QuranText.formatBytes(totalAudioBytes)} · তাফসীর/নুযূল: ${QuranText.formatBytes(totalTafsirBytes)}",
                         onClick = onOpenAudioManager,
                         testTag = "open_audio_manager_card"
+                    )
+                    SettingsNavCard(
+                        icon = Icons.Filled.NotificationsActive,
+                        title = "কুরআন পড়ার রিমাইন্ডার ও অ্যালার্ম",
+                        subtitle = "কাস্টম সময়, দিন, আয়াতুল কুরসি বা যেকোনো আয়াতের অ্যালার্ম সেট করুন",
+                        onClick = onOpenReminders,
+                        testTag = "open_reminders_card"
+                    )
+                    SettingsNavCard(
+                        icon = Icons.Filled.SystemUpdate,
+                        title = "ভার্সন ও আপডেট",
+                        subtitle = "বর্তমান ভার্সন: v$currentVersionName · GitHub থেকে আপডেট চেক করুন",
+                        onClick = onCheckUpdate,
+                        testTag = "check_update_card"
                     )
                     SettingsNavCard(
                         icon = Icons.Filled.Info,
@@ -512,6 +544,235 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (updateState !is AppUpdateState.Idle) {
+        UpdateStatusDialog(
+            state = updateState,
+            banglaFont = banglaFont,
+            onDownload = onDownloadUpdate,
+            onInstall = onInstallUpdate,
+            onRetry = onCheckUpdate,
+            onDismiss = onDismissUpdateDialog
+        )
+    }
+}
+
+@Composable
+private fun UpdateStatusDialog(
+    state: AppUpdateState,
+    banglaFont: FontFamily,
+    onDownload: (ReleaseInfo) -> Unit,
+    onInstall: (File) -> Unit,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val extraColors = LocalQuranColors.current
+    val canDismiss = state !is AppUpdateState.Checking
+
+    AlertDialog(
+        onDismissRequest = { if (canDismiss) onDismiss() },
+        title = {
+            Text(
+                text = when (state) {
+                    is AppUpdateState.Checking -> "আপডেট চেক করা হচ্ছে..."
+                    is AppUpdateState.UpToDate -> "আপনি সর্বশেষ ভার্সনে আছেন"
+                    is AppUpdateState.UpdateAvailable -> "নতুন ভার্সন পাওয়া গেছে (v${state.release.versionName})"
+                    is AppUpdateState.Downloading -> "আপডেট ডাউনলোড হচ্ছে..."
+                    is AppUpdateState.ReadyToInstall -> "আপডেট ইনস্টলের জন্য প্রস্তুত"
+                    is AppUpdateState.Error -> "আপডেট ত্রুটি"
+                    AppUpdateState.Idle -> ""
+                },
+                fontFamily = banglaFont,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                when (state) {
+                    is AppUpdateState.Checking -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                            Text(
+                                text = "GitHub Release যাচাই করা হচ্ছে...",
+                                fontFamily = banglaFont,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+
+                    is AppUpdateState.UpToDate -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = extraColors.accent
+                            )
+                            Text(
+                                text = "বর্তমান ভার্সন: v${state.currentVersion}\nকোনো নতুন আপডেট নেই।",
+                                fontFamily = banglaFont,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp
+                            )
+                        }
+                    }
+
+                    is AppUpdateState.UpdateAvailable -> {
+                        Text(
+                            text = "বর্তমান ভার্সন: v${state.currentVersion} → নতুন: v${state.release.versionName}",
+                            fontFamily = banglaFont,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = extraColors.accent
+                        )
+                        if (state.release.apkSizeBytes > 0L) {
+                            Text(
+                                text = "ফাইল সাইজ: ${QuranText.formatBytes(state.release.apkSizeBytes)}",
+                                fontFamily = banglaFont,
+                                fontSize = 12.sp,
+                                color = extraColors.subText
+                            )
+                        }
+                        if (state.release.releaseNotes.isNotBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.background,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = state.release.releaseNotes,
+                                    fontFamily = banglaFont,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                        if (state.release.apkUrl.isNullOrBlank()) {
+                            Text(
+                                text = "এই রিলিজে কোনো APK সংযুক্ত নেই।",
+                                fontFamily = banglaFont,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+
+                    is AppUpdateState.Downloading -> {
+                        val progress = (state.percent / 100f).coerceIn(0f, 1f)
+                        Text(
+                            text = "ভার্সন v${state.release.versionName} (${QuranText.bnNum(state.percent)}%)",
+                            fontFamily = banglaFont,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        val totalText = if (state.totalBytes > 0L) {
+                            " / ${QuranText.formatBytes(state.totalBytes)}"
+                        } else ""
+                        Text(
+                            text = "${QuranText.formatBytes(state.receivedBytes)}$totalText",
+                            fontFamily = banglaFont,
+                            fontSize = 12.sp,
+                            color = extraColors.subText
+                        )
+                    }
+
+                    is AppUpdateState.ReadyToInstall -> {
+                        Text(
+                            text = "ভার্সন v${state.release.versionName} ডাউনলোড সম্পন্ন হয়েছে। নিচের বাটনে চাপ দিলে Android ইনস্টলার চালু হবে।",
+                            fontFamily = banglaFont,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+
+                    is AppUpdateState.Error -> {
+                        Text(
+                            text = state.message,
+                            fontFamily = banglaFont,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    AppUpdateState.Idle -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            when (state) {
+                is AppUpdateState.UpdateAvailable -> {
+                    if (!state.release.apkUrl.isNullOrBlank()) {
+                        Button(
+                            onClick = { onDownload(state.release) },
+                            modifier = Modifier.testTag("update_download_button")
+                        ) {
+                            Text("ডাউনলোড ও আপডেট করুন", fontFamily = banglaFont)
+                        }
+                    } else {
+                        TextButton(onClick = onDismiss) {
+                            Text("ঠিক আছে", fontFamily = banglaFont)
+                        }
+                    }
+                }
+
+                is AppUpdateState.ReadyToInstall -> {
+                    Button(
+                        onClick = { onInstall(state.apkFile) },
+                        modifier = Modifier.testTag("update_install_button")
+                    ) {
+                        Text("ইনস্টল করুন", fontFamily = banglaFont)
+                    }
+                }
+
+                is AppUpdateState.Error -> {
+                    OutlinedButton(onClick = onRetry) {
+                        Text("পুনরায় চেষ্টা", fontFamily = banglaFont)
+                    }
+                }
+
+                is AppUpdateState.UpToDate -> {
+                    Button(onClick = onDismiss) {
+                        Text("ঠিক আছে", fontFamily = banglaFont)
+                    }
+                }
+
+                else -> Unit
+            }
+        },
+        dismissButton = {
+            when (state) {
+                is AppUpdateState.Checking -> Unit
+                is AppUpdateState.UpToDate -> Unit
+                is AppUpdateState.Downloading -> {
+                    TextButton(onClick = onDismiss) {
+                        Text("বাতিল", fontFamily = banglaFont)
+                    }
+                }
+
+                else -> {
+                    TextButton(onClick = onDismiss) {
+                        Text("বন্ধ করুন", fontFamily = banglaFont)
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable

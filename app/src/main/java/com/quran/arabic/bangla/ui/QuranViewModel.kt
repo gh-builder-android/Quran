@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.quran.arabic.bangla.R
+import com.quran.arabic.bangla.alarm.QuranReminder
+import com.quran.arabic.bangla.alarm.ReminderScheduler
+import com.quran.arabic.bangla.alarm.ReminderStore
 import com.quran.arabic.bangla.audio.QuranPlayer
 import com.quran.arabic.bangla.audio.QuranPlayerHolder
 import com.quran.arabic.bangla.data.AppThemeMode
@@ -20,6 +23,7 @@ import com.quran.arabic.bangla.data.PreferencesStore
 import com.quran.arabic.bangla.data.QuranConstants
 import com.quran.arabic.bangla.data.QuranRepository
 import com.quran.arabic.bangla.data.QuranText
+import com.quran.arabic.bangla.data.SearchSummary
 import com.quran.arabic.bangla.data.ShaneNuzulEdition
 import com.quran.arabic.bangla.data.SleepTimerOption
 import com.quran.arabic.bangla.data.Surah
@@ -28,6 +32,10 @@ import com.quran.arabic.bangla.data.TafsirDownloadState
 import com.quran.arabic.bangla.data.TafsirRepository
 import com.quran.arabic.bangla.data.UserPreferences
 import com.quran.arabic.bangla.data.toHomeRow
+import com.quran.arabic.bangla.update.AppUpdateState
+import com.quran.arabic.bangla.update.ReleaseInfo
+import com.quran.arabic.bangla.update.UpdateChecker
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +66,7 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     private val tafsirRepo = TafsirRepository(application)
     private val banglaCatalogRepo = BanglaAudioCatalog(application)
     private val prefsStore = PreferencesStore(application)
+    private val reminderStore = ReminderStore(application)
 
     private val _toastEvents = Channel<String>(Channel.BUFFERED)
     val toastEvents = _toastEvents.receiveAsFlow()
@@ -68,7 +77,9 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     val preferences: StateFlow<UserPreferences> = prefsStore.state
+    val reminders: StateFlow<List<QuranReminder>> = reminderStore.reminders
     val playbackState: StateFlow<PlaybackState> = player.state
+    val currentVersionName: String = UpdateChecker.getCurrentVersionName(application)
 
     private val _loadState = MutableStateFlow<DataLoadState>(DataLoadState.Loading)
     val loadState: StateFlow<DataLoadState> = _loadState.asStateFlow()
@@ -82,8 +93,14 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    private val _searchSummary = MutableStateFlow(SearchSummary())
+    val searchSummary: StateFlow<SearchSummary> = _searchSummary.asStateFlow()
+
     private val _searchResults = MutableStateFlow<List<HomeRow>>(emptyList())
     val searchResults: StateFlow<List<HomeRow>> = _searchResults.asStateFlow()
+
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
 
     private val _licensesText = MutableStateFlow<String?>(null)
     val licensesText: StateFlow<String?> = _licensesText.asStateFlow()
@@ -119,6 +136,7 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     private var downloadJob: Job? = null
     private var tafsirDownloadJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var updateJob: Job? = null
 
     init {
         loadData()
@@ -147,11 +165,14 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         val trimmed = query.trim()
         val surahs = (_loadState.value as? DataLoadState.Ready)?.surahs ?: return
         if (trimmed.isEmpty()) {
+            _searchSummary.value = SearchSummary()
             _searchResults.value = emptyList()
             return
         }
         searchJob = viewModelScope.launch {
-            _searchResults.value = repository.search(surahs, trimmed)
+            val summary = repository.searchDetailed(surahs, trimmed)
+            _searchSummary.value = summary
+            _searchResults.value = summary.rows
         }
     }
 
@@ -706,6 +727,108 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ---- Reminders & Loud Alarm ----
+    fun saveReminder(reminder: QuranReminder) {
+        val app = getApplication<Application>()
+        reminderStore.save(reminder)
+        ReminderScheduler.schedule(app, reminder)
+    }
+
+    fun deleteReminder(id: Int) {
+        val app = getApplication<Application>()
+        ReminderScheduler.cancel(app, id)
+        reminderStore.delete(id)
+    }
+
+    fun downloadAlarmAyah(surahId: Int, ayahNum: Int) {
+        val app = getApplication<Application>()
+        val reciterId = preferences.value.reciterId
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                QuranPlayer.downloadArabicAyah(app, reciterId, surahId, ayahNum)
+                refreshStorageStats()
+                _toastEvents.trySend("অ্যালার্ম আয়াত (${QuranText.bnNum(surahId)}:${QuranText.bnNum(ayahNum)}) অফলাইনে ডাউনলোড হয়েছে")
+            } catch (_: Exception) {
+                _toastEvents.trySend("অ্যালার্ম আয়াত ডাউনলোড হয়নি। ইন্টারনেট সংযোগ দেখুন।")
+            }
+        }
+    }
+
+    // ---- In-App Version Control & GitHub Releases Update ----
+    fun checkForUpdates() {
+        if (_updateState.value is AppUpdateState.Checking || _updateState.value is AppUpdateState.Downloading) return
+        _updateState.value = AppUpdateState.Checking
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            try {
+                val release = UpdateChecker.fetchLatestRelease()
+                if (UpdateChecker.isNewerVersion(release.versionName, currentVersionName)) {
+                    _updateState.value = AppUpdateState.UpdateAvailable(currentVersionName, release)
+                } else {
+                    _updateState.value = AppUpdateState.UpToDate(currentVersionName)
+                }
+            } catch (e: Exception) {
+                _updateState.value = AppUpdateState.Error(
+                    e.message ?: "আপডেট চেক করা যায়নি। ইন্টারনেট সংযোগ দেখুন।"
+                )
+            }
+        }
+    }
+
+    fun downloadUpdate(release: ReleaseInfo) {
+        val url = release.apkUrl
+        if (url.isNullOrBlank()) {
+            _updateState.value = AppUpdateState.Error("এই রিলিজে কোনো APK ফাইল পাওয়া যায়নি।")
+            return
+        }
+        val app = getApplication<Application>()
+        _updateState.value = AppUpdateState.Downloading(release, 0, 0L, release.apkSizeBytes)
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            try {
+                val file = UpdateChecker.downloadApk(app, url) { pct, received, total ->
+                    _updateState.value = AppUpdateState.Downloading(
+                        release = release,
+                        percent = pct,
+                        receivedBytes = received,
+                        totalBytes = if (total > 0) total else release.apkSizeBytes
+                    )
+                }
+                _updateState.value = AppUpdateState.ReadyToInstall(release, file)
+            } catch (_: CancellationException) {
+                _updateState.value = AppUpdateState.Idle
+            } catch (e: Exception) {
+                _updateState.value = AppUpdateState.Error(e.message ?: "APK ডাউনলোড ব্যর্থ হয়েছে।")
+            }
+        }
+    }
+
+    fun installDownloadedUpdate(file: File) {
+        val app = getApplication<Application>()
+        if (!UpdateChecker.canInstallPackages(app)) {
+            _toastEvents.trySend("আপডেট ইনস্টল করতে অজানা অ্যাপ ইনস্টল করার অনুমতি দিন")
+            try {
+                UpdateChecker.openInstallPermissionSettings(app)
+            } catch (_: Exception) {
+                _toastEvents.trySend("সেটিংস ওপেন করা যায়নি")
+            }
+            return
+        }
+        try {
+            UpdateChecker.launchApkInstaller(app, file)
+            _updateState.value = AppUpdateState.Idle
+        } catch (e: Exception) {
+            _updateState.value = AppUpdateState.Error(e.message ?: "ইনস্টলার চালু করা যায়নি।")
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (_updateState.value is AppUpdateState.Downloading) {
+            updateJob?.cancel()
+        }
+        _updateState.value = AppUpdateState.Idle
+    }
+
     fun loadLicenses() {
         if (_licensesText.value != null) return
         viewModelScope.launch {
@@ -719,6 +842,7 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         sleepTimerJob?.cancel()
         downloadJob?.cancel()
         tafsirDownloadJob?.cancel()
+        updateJob?.cancel()
         // Do NOT stop player here — background playback stays alive via QuranAudioService!
         if (player.toastListener != null) {
             player.toastListener = null
