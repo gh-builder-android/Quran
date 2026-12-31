@@ -1,5 +1,13 @@
-# Keep readable crash stack traces without bloating APK
+# Keep readable crash stack traces
 -keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
+
+# Keep ViewModel / AndroidViewModel constructors invoked via reflection by Compose viewModel()
+-keep class * extends androidx.lifecycle.AndroidViewModel {
+    public <init>(android.app.Application);
+}
+-keep class * extends androidx.lifecycle.ViewModel {
+    public <init>();
+}
 
 # Keep WebView @JavascriptInterface bridge methods (used by VideoPlayerScreen YouTube player)
 -keepclassmembers class * {
@@ -19,7 +27,7 @@
 -keep public class com.quran.arabic.bangla.widget.** extends android.app.Activity
 -keep public class com.quran.arabic.bangla.widget.** extends android.appwidget.AppWidgetProvider
 
-# WorkManager workers instantiated via reflection
+# Keep WorkManager workers instantiated via reflection
 -keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
