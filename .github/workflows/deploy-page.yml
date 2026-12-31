@@ -32,8 +32,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: page/package-lock.json
+      - id: pages
+        uses: actions/configure-pages@v5
       - run: npm ci
-      - run: npm run build
+      - run: npm run build -- --base "${{ steps.pages.outputs.base_path }}/"
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v3

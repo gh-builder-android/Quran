@@ -7,6 +7,7 @@ import '@fontsource/amiri/700.css';
 import release from '../release.json';
 
 const url = 'https://banglaquran.made-in.app/';
+const root = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const apk = 'https://github.com/gh-builder-android/Quran/releases/latest/download/Quran-latest.apk';
 const title = 'কুরআন বাংলা অ্যাপ ডাউনলোড | বিজ্ঞাপনমুক্ত অফলাইন আল-কুরআন (APK)';
 const desc = 'ফ্রি ও বিজ্ঞাপনমুক্ত কুরআন বাংলা অ্যান্ড্রয়েড অ্যাপ। অফলাইনে উসমানি আরবি, বাংলা ও ইংরেজি অনুবাদ, তাফসীর, অডিও তিলাওয়াত, নামাজের সময়সূচি ও কিবলা কম্পাস।';
@@ -47,8 +48,8 @@ const ld = [
   <meta name="description" content={desc} />
   <link rel="canonical" href={url} />
   <meta name="theme-color" content="#06281e" />
-  <link rel="icon" href="/favicon.png" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="icon" href={`${root}favicon.png`} />
+  <link rel="apple-touch-icon" href={`${root}apple-touch-icon.png`} />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="bn_BD" />
   <meta property="og:url" content={url} />
@@ -62,7 +63,7 @@ const ld = [
   <header class="hero">
     <div class="wrap">
       <p class="ayah" lang="ar" dir="rtl">بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ</p>
-      <img class="logo" src="/logo.webp" width="168" height="168" alt="কুরআন বাংলা অ্যাপের লোগো" />
+      <img class="logo" src={`${root}logo.webp`} width="168" height="168" alt="কুরআন বাংলা অ্যাপের লোগো" />
       <h1>কুরআন বাংলা</h1>
       <p class="lead">বিজ্ঞাপনমুক্ত অফলাইন আল-কুরআন অ্যাপ, আরবি, বাংলা ও ইংরেজি অনুবাদসহ</p>
       <a class="btn" href={apk} rel="nofollow">অ্যাপ ডাউনলোড করুন</a>
@@ -73,7 +74,7 @@ const ld = [
 
   <main>
     {existsSync('public/shots/banner.webp') && (
-      <div class="wrap"><img class="banner" src="/shots/banner.webp" alt="কুরআন বাংলা অ্যাপের ব্যানার" /></div>
+      <div class="wrap"><img class="banner" src={`${root}shots/banner.webp`} alt="কুরআন বাংলা অ্যাপের ব্যানার" /></div>
     )}
 
     {shots.length > 0 && (
@@ -81,7 +82,7 @@ const ld = [
         <h2>অ্যাপের স্ক্রিনশট</h2>
         <div class="shots" tabindex="0">
           {shots.map(([f, t]) => (
-            <figure><img src={`/shots/${f}`} alt={`কুরআন বাংলা অ্যাপ: ${t}`} loading="lazy" /><figcaption>{t}</figcaption></figure>
+            <figure><img src={`${root}shots/${f}`} alt={`কুরআন বাংলা অ্যাপ: ${t}`} loading="lazy" /><figcaption>{t}</figcaption></figure>
           ))}
         </div>
       </section>
