@@ -7,6 +7,7 @@ enum class NotificationType(val id: String, val labelBn: String) {
     CUSTOM("custom", "ঘোষণা"),
     THURSDAY_HUMANITY("thursday_humanity", "মানবতার বার্তা"),
     APP_UPDATE("app_update", "অ্যাপ আপডেট"),
+    VIDEO("video", "ভিডিও"),
     DAILY_AYAH("daily_ayah", "দৈনিক আয়াত");
 
     companion object {
@@ -24,6 +25,8 @@ data class InboxNotification(
     val imageUrl: String? = null,
     val useLocalHumanityBanner: Boolean = false,
     val linkUrl: String? = null,
+    val videoUrl: String? = null,
+    val videoIsPortrait: Boolean = false,
     val openSurah: Int = 0,
     val openAyah: Int = 0,
     val timestampMs: Long = System.currentTimeMillis(),
@@ -37,6 +40,8 @@ data class InboxNotification(
         put("imageUrl", imageUrl ?: "")
         put("useLocalHumanityBanner", useLocalHumanityBanner)
         put("linkUrl", linkUrl ?: "")
+        put("videoUrl", videoUrl ?: "")
+        put("videoIsPortrait", videoIsPortrait)
         put("openSurah", openSurah)
         put("openAyah", openAyah)
         put("timestampMs", timestampMs)
@@ -52,12 +57,50 @@ data class InboxNotification(
             imageUrl = obj.optString("imageUrl").takeIf { it.isNotBlank() },
             useLocalHumanityBanner = obj.optBoolean("useLocalHumanityBanner", false),
             linkUrl = obj.optString("linkUrl").takeIf { it.isNotBlank() },
+            videoUrl = obj.optString("videoUrl").takeIf { it.isNotBlank() },
+            videoIsPortrait = obj.optBoolean("videoIsPortrait", false),
             openSurah = obj.optInt("openSurah", 0),
             openAyah = obj.optInt("openAyah", 0),
             timestampMs = obj.optLong("timestampMs", System.currentTimeMillis()),
             isRead = obj.optBoolean("isRead", false)
         )
     }
+}
+
+data class YouTubeVideoInfo(
+    val videoId: String,
+    val isPortrait: Boolean
+)
+
+object VideoLinkParser {
+    private val ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
+    private val SHORT_URL_REGEX = Regex("youtu\\.be/([A-Za-z0-9_-]{11})")
+    private val WATCH_PARAM_REGEX = Regex("[?&]v=([A-Za-z0-9_-]{11})")
+    private val PATH_URL_REGEX = Regex("youtube(?:-nocookie)?\\.com/(?:embed|shorts|live|v)/([A-Za-z0-9_-]{11})")
+
+    fun parseYouTube(rawUrl: String?): YouTubeVideoInfo? {
+        if (rawUrl.isNullOrBlank()) return null
+        val url = rawUrl.trim()
+        val isShorts = url.contains("/shorts/", ignoreCase = true)
+
+        if (ID_REGEX.matches(url)) {
+            return YouTubeVideoInfo(videoId = url, isPortrait = false)
+        }
+        SHORT_URL_REGEX.find(url)?.groupValues?.getOrNull(1)?.let {
+            return YouTubeVideoInfo(videoId = it, isPortrait = isShorts)
+        }
+        WATCH_PARAM_REGEX.find(url)?.groupValues?.getOrNull(1)?.let {
+            return YouTubeVideoInfo(videoId = it, isPortrait = isShorts)
+        }
+        PATH_URL_REGEX.find(url)?.groupValues?.getOrNull(1)?.let {
+            return YouTubeVideoInfo(videoId = it, isPortrait = isShorts)
+        }
+        return null
+    }
+
+    fun youtubeThumbnailUrl(videoId: String, highRes: Boolean = true): String =
+        if (highRes) "https://img.youtube.com/vi/$videoId/maxresdefault.jpg"
+        else "https://img.youtube.com/vi/$videoId/hqdefault.jpg"
 }
 
 object HumanityConstants {

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -89,7 +90,8 @@ fun NotificationsScreen(
     onDeleteOne: (String) -> Unit,
     onClearAll: () -> Unit,
     onOpenAyah: (surah: Int, ayah: Int) -> Unit,
-    onOpenUpdates: () -> Unit
+    onOpenUpdates: () -> Unit,
+    onOpenVideo: (InboxNotification) -> Unit = {}
 ) {
     val context = LocalContext.current
     val extraColors = LocalQuranColors.current
@@ -213,7 +215,8 @@ fun NotificationsScreen(
                             }
                         },
                         onOpenAyah = onOpenAyah,
-                        onOpenUpdates = onOpenUpdates
+                        onOpenUpdates = onOpenUpdates,
+                        onOpenVideo = onOpenVideo
                     )
                 }
             }
@@ -237,7 +240,8 @@ private fun NotificationInboxCard(
     onDelete: () -> Unit,
     onOpenLink: (String) -> Unit,
     onOpenAyah: (Int, Int) -> Unit,
-    onOpenUpdates: () -> Unit
+    onOpenUpdates: () -> Unit,
+    onOpenVideo: (InboxNotification) -> Unit
 ) {
     val extraColors = LocalQuranColors.current
     var remoteBitmap by remember(item.imageUrl) { mutableStateOf<Bitmap?>(null) }
@@ -268,15 +272,38 @@ private fun NotificationInboxCard(
                         .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                 )
             } else if (remoteBitmap != null) {
-                Image(
-                    bitmap = remoteBitmap!!.asImageBitmap(),
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                )
+                        .let { mod ->
+                            if (!item.videoUrl.isNullOrBlank()) mod.clickable { onOpenVideo(item) } else mod
+                        }
+                ) {
+                    Image(
+                        bitmap = remoteBitmap!!.asImageBitmap(),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (!item.videoUrl.isNullOrBlank()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(60.dp)
+                                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f), CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "ভিডিও চালান",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
@@ -325,9 +352,23 @@ private fun NotificationInboxCard(
                 )
 
                 // Contextual action buttons
-                if (!item.linkUrl.isNullOrBlank() || item.openSurah in 1..114 || item.type == NotificationType.APP_UPDATE) {
+                val hasVideo = !item.videoUrl.isNullOrBlank()
+                if (hasVideo || !item.linkUrl.isNullOrBlank() || item.openSurah in 1..114 || item.type == NotificationType.APP_UPDATE) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (hasVideo) {
+                            Button(
+                                onClick = { onOpenVideo(item) },
+                                colors = ButtonDefaults.buttonColors(containerColor = extraColors.accent),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("notification_watch_video_${item.id}")
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("ভিডিও দেখুন", fontFamily = banglaFont, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         if (item.openSurah in 1..114) {
                             OutlinedButton(
                                 onClick = { onOpenAyah(item.openSurah, item.openAyah.coerceAtLeast(1)) },
@@ -344,7 +385,7 @@ private fun NotificationInboxCard(
                             ) {
                                 Text("আপডেট দেখুন", fontFamily = banglaFont, fontSize = 13.sp)
                             }
-                        } else if (!item.linkUrl.isNullOrBlank()) {
+                        } else if (!hasVideo && !item.linkUrl.isNullOrBlank()) {
                             OutlinedButton(
                                 onClick = { onOpenLink(item.linkUrl) },
                                 modifier = Modifier.heightIn(min = 48.dp)

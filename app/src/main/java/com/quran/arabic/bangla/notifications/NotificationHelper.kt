@@ -113,18 +113,21 @@ object NotificationHelper {
         bannerBitmap: Bitmap? = null,
         openRoute: String = "notifications",
         openSurah: Int = 0,
-        openAyah: Int = 0
+        openAyah: Int = 0,
+        openVideoId: String? = null
     ) {
         ensureChannels(context)
         if (!hasPostPermission(context)) return
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            if (openSurah in 1..114) {
-                putExtra("open_surah_id", openSurah)
-                putExtra("open_ayah_num", openAyah.coerceAtLeast(1))
-            } else {
-                putExtra("open_route", openRoute)
+            when {
+                !openVideoId.isNullOrBlank() -> putExtra("open_video_id", openVideoId)
+                openSurah in 1..114 -> {
+                    putExtra("open_surah_id", openSurah)
+                    putExtra("open_ayah_num", openAyah.coerceAtLeast(1))
+                }
+                else -> putExtra("open_route", openRoute)
             }
         }
         val pi = PendingIntent.getActivity(

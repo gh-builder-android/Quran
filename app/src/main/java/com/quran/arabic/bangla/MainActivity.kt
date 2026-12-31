@@ -106,6 +106,7 @@ import com.quran.arabic.bangla.ui.screens.SourcesScreen
 import com.quran.arabic.bangla.ui.screens.TafsirLibraryScreen
 import com.quran.arabic.bangla.ui.screens.TasbihScreen
 import com.quran.arabic.bangla.ui.screens.ToolsHubScreen
+import com.quran.arabic.bangla.ui.screens.VideoPlayerScreen
 import com.quran.arabic.bangla.ui.screens.WidgetConfigScreen
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import com.quran.arabic.bangla.ui.theme.QuranTheme
@@ -139,6 +140,7 @@ private const val ROUTE_DONATION = "donation"
 private const val ROUTE_RAMADAN = "ramadan"
 private const val ROUTE_DAILY_AMAL = "daily_amal"
 private const val ROUTE_MONTHLY_CALENDAR = "monthly_calendar"
+private const val ROUTE_VIDEO_PLAYER = "video/{notifId}"
 
 private data class BottomNavTab(
     val route: String,
@@ -159,6 +161,7 @@ class MainActivity : ComponentActivity() {
     private val pendingOpenSurahId = mutableIntStateOf(0)
     private val pendingOpenAyahNum = mutableIntStateOf(1)
     private val pendingOpenRoute = mutableStateOf<String?>(null)
+    private val pendingOpenVideoId = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -175,16 +178,21 @@ class MainActivity : ComponentActivity() {
             val openSurahId by pendingOpenSurahId
             val openAyahNum by pendingOpenAyahNum
             val openRoute by pendingOpenRoute
+            val openVideoId by pendingOpenVideoId
             QuranApp(
                 pendingOpenSurahId = openSurahId,
                 pendingOpenAyahNum = openAyahNum,
                 pendingOpenRoute = openRoute,
+                pendingOpenVideoId = openVideoId,
                 onOpenSurahConsumed = {
                     pendingOpenSurahId.intValue = 0
                     pendingOpenAyahNum.intValue = 1
                 },
                 onOpenRouteConsumed = {
                     pendingOpenRoute.value = null
+                },
+                onOpenVideoConsumed = {
+                    pendingOpenVideoId.value = null
                 },
                 onStatusBarColorChanged = { headerColorArgb, bgColorArgb ->
                     window.setBackgroundDrawable(ColorDrawable(bgColorArgb))
@@ -217,10 +225,12 @@ class MainActivity : ComponentActivity() {
         val fcmTypeRaw = intent.getStringExtra("type")
         val fcmMsgId = intent.getStringExtra("id")?.takeIf { it.isNotBlank() }
             ?: intent.getStringExtra("google.message_id")?.takeIf { it.isNotBlank() }
+        val fcmVideoUrl = intent.getStringExtra("video_url")?.takeIf { it.isNotBlank() }
+        val fcmVideoPortrait = intent.getStringExtra("video_is_portrait")?.equals("true", ignoreCase = true) == true
         val hasFcmPayload = !fcmTitle.isNullOrBlank() &&
-            (!fcmBody.isNullOrBlank() || intent.hasExtra("google.message_id"))
+            (!fcmBody.isNullOrBlank() || !fcmVideoUrl.isNullOrBlank() || intent.hasExtra("google.message_id"))
         if (hasFcmPayload) {
-            val type = NotificationType.fromId(fcmTypeRaw)
+            val type = if (!fcmVideoUrl.isNullOrBlank()) NotificationType.VIDEO else NotificationType.fromId(fcmTypeRaw)
             val openSurah = intent.getStringExtra("open_surah")?.toIntOrNull()
                 ?: intent.getIntExtra("open_surah", 0)
             val openAyah = intent.getStringExtra("open_ayah")?.toIntOrNull()
@@ -235,22 +245,32 @@ class MainActivity : ComponentActivity() {
                     title = fcmTitle!!,
                     bodyMarkdown = fcmBody.orEmpty(),
                     imageUrl = intent.getStringExtra("image_url")?.takeIf { it.isNotBlank() },
-                    linkUrl = intent.getStringExtra("link_url")?.takeIf { it.isNotBlank() },
+                    linkUrl = if (fcmVideoUrl != null) null else intent.getStringExtra("link_url")?.takeIf { it.isNotBlank() },
+                    videoUrl = fcmVideoUrl,
+                    videoIsPortrait = fcmVideoPortrait,
                     openSurah = openSurah,
                     openAyah = openAyah,
                     timestampMs = sentAt
                 )
             )
-            if (openSurah in 1..114) {
+            if (!fcmVideoUrl.isNullOrBlank()) {
+                pendingOpenVideoId.value = notifId
+            } else if (openSurah in 1..114) {
                 pendingOpenSurahId.intValue = openSurah
                 pendingOpenAyahNum.intValue = openAyah.coerceAtLeast(1)
             } else if (intent.getStringExtra("open_route").isNullOrBlank()) {
                 pendingOpenRoute.value = if (type == NotificationType.APP_UPDATE) ROUTE_SETTINGS else ROUTE_NOTIFICATIONS
             }
             listOf(
-                "title", "body", "type", "id", "image_url", "link_url",
+                "title", "body", "type", "id", "image_url", "link_url", "video_url", "video_is_portrait",
                 "open_surah", "open_ayah", "sent_at", "google.message_id"
             ).forEach { intent.removeExtra(it) }
+        }
+
+        val videoId = intent.getStringExtra("open_video_id")?.takeIf { it.isNotBlank() }
+        if (videoId != null) {
+            pendingOpenVideoId.value = videoId
+            intent.removeExtra("open_video_id")
         }
 
         val surahId = intent.getIntExtra("open_surah_id", 0)
@@ -273,8 +293,10 @@ private fun QuranApp(
     pendingOpenSurahId: Int,
     pendingOpenAyahNum: Int,
     pendingOpenRoute: String?,
+    pendingOpenVideoId: String?,
     onOpenSurahConsumed: () -> Unit,
     onOpenRouteConsumed: () -> Unit,
+    onOpenVideoConsumed: () -> Unit,
     onStatusBarColorChanged: (headerColorArgb: Int, bgColorArgb: Int) -> Unit,
     viewModel: QuranViewModel = viewModel()
 ) {
@@ -440,6 +462,15 @@ private fun QuranApp(
                                 viewModel.checkForUpdates()
                             }
                             onOpenRouteConsumed()
+                        }
+                    }
+
+                    LaunchedEffect(pendingOpenVideoId) {
+                        val vidId = pendingOpenVideoId
+                        if (!vidId.isNullOrBlank()) {
+                            val encoded = android.net.Uri.encode(vidId)
+                            navController.navigate("video/$encoded") { launchSingleTop = true }
+                            onOpenVideoConsumed()
                         }
                     }
 
@@ -952,8 +983,32 @@ private fun QuranApp(
                                         onOpenUpdates = {
                                             viewModel.checkForUpdates()
                                             navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                                        },
+                                        onOpenVideo = { item ->
+                                            val encoded = android.net.Uri.encode(item.id)
+                                            navController.navigate("video/$encoded") { launchSingleTop = true }
                                         }
                                     )
+                                }
+
+                                composable(
+                                    route = ROUTE_VIDEO_PLAYER,
+                                    arguments = listOf(navArgument("notifId") { type = NavType.StringType })
+                                ) { backStack ->
+                                    val notifId = backStack.arguments?.getString("notifId")?.let {
+                                        android.net.Uri.decode(it)
+                                    }.orEmpty()
+                                    val item = notifications.firstOrNull { it.id == notifId }
+                                    if (item != null) {
+                                        VideoPlayerScreen(
+                                            notification = item,
+                                            banglaFont = banglaFont,
+                                            onBack = { navController.popBackStack() },
+                                            onPauseQuranAudio = viewModel::stopPlayback
+                                        )
+                                    } else {
+                                        LaunchedEffect(notifId) { navController.popBackStack() }
+                                    }
                                 }
 
                                 composable(ROUTE_DONATION) {

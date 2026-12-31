@@ -21,16 +21,26 @@ class QuranMessagingService : FirebaseMessagingService() {
         val bodyMarkdown = data["body"]?.takeIf { it.isNotBlank() }
             ?: message.notification?.body?.takeIf { it.isNotBlank() }
             ?: ""
+        val videoUrl = data["video_url"]?.takeIf { it.isNotBlank() }
+        val ytInfo = VideoLinkParser.parseYouTube(videoUrl)
+        val videoIsPortrait = data["video_is_portrait"]?.equals("true", ignoreCase = true) == true ||
+            (ytInfo?.isPortrait == true)
+
         val imageUrl = data["image_url"]?.takeIf { it.isNotBlank() }
             ?: message.notification?.imageUrl?.toString()?.takeIf { it.isNotBlank() }
-        val linkUrl = data["link_url"]?.takeIf { it.isNotBlank() }
+            ?: ytInfo?.let { VideoLinkParser.youtubeThumbnailUrl(it.videoId, highRes = true) }
+
+        val linkUrl = if (videoUrl != null) null else data["link_url"]?.takeIf { it.isNotBlank() }
         val timestampMs = data["sent_at"]?.toLongOrNull() ?: System.currentTimeMillis()
         val notifId = data["id"]?.takeIf { it.isNotBlank() }
             ?: message.messageId
             ?: "fcm_$timestampMs"
         val openSurah = data["open_surah"]?.toIntOrNull() ?: 0
         val openAyah = data["open_ayah"]?.toIntOrNull() ?: 0
-        val type = NotificationType.fromId(data["type"])
+        val type = when {
+            !videoUrl.isNullOrBlank() -> NotificationType.VIDEO
+            else -> NotificationType.fromId(data["type"])
+        }
 
         val store = NotificationStoreHolder.get(applicationContext)
         store.add(
@@ -41,6 +51,8 @@ class QuranMessagingService : FirebaseMessagingService() {
                 bodyMarkdown = bodyMarkdown,
                 imageUrl = imageUrl,
                 linkUrl = linkUrl,
+                videoUrl = videoUrl,
+                videoIsPortrait = videoIsPortrait,
                 openSurah = openSurah,
                 openAyah = openAyah,
                 timestampMs = timestampMs
@@ -48,6 +60,10 @@ class QuranMessagingService : FirebaseMessagingService() {
         )
 
         val banner = NotificationHelper.downloadBitmap(imageUrl)
+            ?: ytInfo?.let {
+                NotificationHelper.downloadBitmap(VideoLinkParser.youtubeThumbnailUrl(it.videoId, highRes = false))
+            }
+
         NotificationHelper.showInboxNotification(
             context = applicationContext,
             channelId = if (type == NotificationType.APP_UPDATE) {
@@ -61,7 +77,8 @@ class QuranMessagingService : FirebaseMessagingService() {
             bannerBitmap = banner,
             openRoute = if (type == NotificationType.APP_UPDATE) "settings" else "notifications",
             openSurah = openSurah,
-            openAyah = openAyah
+            openAyah = openAyah,
+            openVideoId = if (type == NotificationType.VIDEO && !videoUrl.isNullOrBlank()) notifId else null
         )
     }
 

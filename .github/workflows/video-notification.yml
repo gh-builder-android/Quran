@@ -1,0 +1,155 @@
+name: Video Notification
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "ভিডিওর শিরোনাম (Video Title)"
+        required: true
+        type: string
+      description:
+        description: "ভিডিওর বিবরণ (ঐচ্ছিক, .md ফরম্যাট সাপোর্ট করে)"
+        required: false
+        default: ""
+        type: string
+      video_url:
+        description: "YouTube শেয়ার লিংক অথবা সরাসরি MP4 / M3U8 ভিডিও লিংক"
+        required: true
+        type: string
+      thumbnail_url:
+        description: "থাম্বনেইল ইমেজের URL (ঐচ্ছিক — খালি রাখলে YouTube থাম্বনেইল অটোমেটিক নেবে)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  send_video_notification:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send real-time video notification via FCM HTTP v1
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          VIDEO_TITLE: ${{ inputs.title }}
+          VIDEO_DESC: ${{ inputs.description }}
+          VIDEO_URL: ${{ inputs.video_url }}
+          THUMB_URL: ${{ inputs.thumbnail_url }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::GitHub Secret 'FIREBASE_SERVICE_ACCOUNT_JSON' সেট করা হয়নি!"
+            exit 1
+          fi
+          node <<'EOF'
+          const crypto = require('crypto');
+          const https = require('https');
+
+          const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+          const now = Math.floor(Date.now() / 1000);
+          const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+          const header = b64url({ alg: 'RS256', typ: 'JWT' });
+          const claim = b64url({
+            iss: sa.client_email,
+            scope: 'https://www.googleapis.com/auth/firebase.messaging',
+            aud: 'https://oauth2.googleapis.com/token',
+            iat: now,
+            exp: now + 3600
+          });
+          const signer = crypto.createSign('RSA-SHA256');
+          signer.update(`${header}.${claim}`);
+          const sig = signer.sign(sa.private_key, 'base64url');
+          const jwt = `${header}.${claim}.${sig}`;
+
+          function req(url, options, body) {
+            return new Promise((resolve, reject) => {
+              const r = https.request(url, options, (res) => {
+                let data = '';
+                res.on('data', (c) => data += c);
+                res.on('end', () => resolve({ status: res.statusCode, body: data }));
+              });
+              r.on('error', reject);
+              if (body) r.write(body);
+              r.end();
+            });
+          }
+
+          function extractYouTubeInfo(url) {
+            const trimmed = (url || '').trim();
+            const isPortrait = /\/shorts\//i.test(trimmed);
+            let m = trimmed.match(/youtu\.be\/([A-Za-z0-9_-]{11})/);
+            if (m) return { id: m[1], isPortrait };
+            m = trimmed.match(/[?&]v=([A-Za-z0-9_-]{11})/);
+            if (m) return { id: m[1], isPortrait };
+            m = trimmed.match(/youtube(?:-nocookie)?\.com\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})/);
+            if (m) return { id: m[1], isPortrait };
+            if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) return { id: trimmed, isPortrait: false };
+            return null;
+          }
+
+          (async () => {
+            const tokenBody = `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`;
+            const tokRes = await req('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+            }, tokenBody);
+            const tokJson = JSON.parse(tokRes.body);
+            if (!tokJson.access_token) {
+              console.error('OAuth token error:', tokRes.body);
+              process.exit(1);
+            }
+
+            const title = (process.env.VIDEO_TITLE || '').trim();
+            const description = (process.env.VIDEO_DESC || '').trim();
+            const videoUrl = (process.env.VIDEO_URL || '').trim();
+            const customThumb = (process.env.THUMB_URL || '').trim();
+
+            if (!title) {
+              console.error('Video title is required.');
+              process.exit(1);
+            }
+            if (!videoUrl) {
+              console.error('Video URL is required.');
+              process.exit(1);
+            }
+
+            const yt = extractYouTubeInfo(videoUrl);
+            const imageUrl = customThumb || (yt ? `https://img.youtube.com/vi/${yt.id}/hqdefault.jpg` : '');
+            const videoIsPortrait = yt ? String(yt.isPortrait) : 'false';
+
+            // Data-only HIGH priority payload guarantees Android always invokes
+            // QuranMessagingService.onMessageReceived(), saving the video in the
+            // in-app Notification Panel even when the app is backgrounded or killed.
+            const payload = {
+              message: {
+                topic: 'all_users',
+                data: {
+                  id: `vid_${Date.now()}`,
+                  type: 'video',
+                  title,
+                  body: description,
+                  video_url: videoUrl,
+                  video_is_portrait: videoIsPortrait,
+                  image_url: imageUrl,
+                  link_url: '',
+                  sent_at: String(Date.now())
+                },
+                android: {
+                  priority: 'HIGH',
+                  ttl: '2419200s'
+                }
+              }
+            };
+
+            const fcmUrl = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
+            const fcmRes = await req(fcmUrl, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${tokJson.access_token}`,
+                'Content-Type': 'application/json'
+              }
+            }, JSON.stringify(payload));
+            console.log('FCM Response:', fcmRes.status, fcmRes.body);
+            if (fcmRes.status < 200 || fcmRes.status >= 300) process.exit(1);
+          })();
+          EOF
