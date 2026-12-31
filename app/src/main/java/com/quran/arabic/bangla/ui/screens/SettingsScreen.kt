@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -215,6 +216,27 @@ fun SettingsScreen(
         }
     }
 
+    fun shareApp() {
+        val shareText = "আসসালামু আলাইকুম!\n\n" +
+            "পবিত্র কুরআন পড়ুন, শুনুন ও বুঝুন সম্পূর্ণ বিজ্ঞাপনমুক্ত ও অফলাইন বাংলা কুরআন অ্যাপে।\n\n" +
+            "• স্পষ্ট উসমানি আরবি, বাংলা ও ইংরেজি অনুবাদ\n" +
+            "• অফলাইন তাফসীর ও শানে নুযূল\n" +
+            "• আরবি ও বাংলা অডিও তিলাওয়াত (অফলাইন ডাউনলোডসহ)\n" +
+            "• নামাজের সময়, কিবলা কম্পাস, রমজান ও দৈনিক আমল চেকলিস্ট\n\n" +
+            "এখনই ডাউনলোড করুন ও অন্যদের সাথে শেয়ার করে সাদাকায়ে জারিয়ায় অংশ নিন:\n" +
+            "https://banglaquran.made-in.app"
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "কুরআন বাংলা — অফলাইন ও বিজ্ঞাপনমুক্ত অ্যাপ")
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        try {
+            context.startActivity(Intent.createChooser(sendIntent, "শেয়ার অ্যাপ"))
+        } catch (_: Exception) {
+            onToast("শেয়ার করার মতো কোনো অ্যাপ পাওয়া যায়নি")
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -347,6 +369,13 @@ fun SettingsScreen(
                         subtitle = "কুরআন, অনুবাদ, তাফসীর, শানে নুযূল, অডিও ও ফন্টের সকল যাচাইকৃত সোর্স",
                         onClick = onOpenSources,
                         testTag = "open_sources_card"
+                    )
+                    SettingsNavCard(
+                        icon = Icons.Filled.Share,
+                        title = "শেয়ার অ্যাপ",
+                        subtitle = "পরিবার ও বন্ধুদের সাথে ডাউনলোড লিংক শেয়ার করুন",
+                        onClick = { shareApp() },
+                        testTag = "share_app_card"
                     )
                     SettingsNavCard(
                         icon = Icons.Filled.BugReport,
