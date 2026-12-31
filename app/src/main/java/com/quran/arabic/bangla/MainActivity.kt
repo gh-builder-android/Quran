@@ -80,6 +80,7 @@ import com.quran.arabic.bangla.notifications.NotificationHelper
 import com.quran.arabic.bangla.notifications.NotificationStoreHolder
 import com.quran.arabic.bangla.notifications.NotificationType
 import com.quran.arabic.bangla.notifications.PrayerAlertScheduler
+import com.quran.arabic.bangla.analytics.ActiveUserTracker
 import com.quran.arabic.bangla.notifications.QuranMessagingService
 import com.quran.arabic.bangla.notifications.ThursdayBannerScheduler
 import com.quran.arabic.bangla.ui.screens.AudioManagerScreen
@@ -163,6 +164,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         NotificationHelper.ensureChannels(this)
         QuranMessagingService.subscribeDefaultTopic()
+        ActiveUserTracker.pingIfNeeded(this)
         ThursdayBannerScheduler.scheduleNext(this)
         ThursdayBannerScheduler.checkCatchUpIfThursday(this)
         BackgroundWorkScheduler.scheduleAppUpdateCheck(this)

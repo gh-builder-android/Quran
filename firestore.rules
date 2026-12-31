@@ -1,0 +1,55 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isUuid(value) {
+      return value is string
+        && value.size() == 36
+        && value.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+    }
+
+    function isIsoDate(value) {
+      return value is string
+        && value.size() == 10
+        && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidActiveUser(installId, data) {
+      return isUuid(installId)
+        && data.keys().hasOnly([
+          'install_id',
+          'first_seen_date',
+          'last_active_date',
+          'version',
+          'sdk_int',
+          'updated_at'
+        ])
+        && data.install_id == installId
+        && isIsoDate(data.first_seen_date)
+        && isIsoDate(data.last_active_date)
+        && data.version is string
+        && data.version.size() >= 1
+        && data.version.size() <= 24
+        && data.sdk_int is int
+        && data.sdk_int >= 21
+        && data.sdk_int <= 45
+        && data.updated_at is timestamp
+        && data.updated_at <= request.time;
+    }
+
+    // Anonymous daily active user pings (write-only for clients; read only by Admin Service Account in GitHub Actions)
+    match /active_users/{installId} {
+      allow read: if false;
+      allow delete: if false;
+      allow create: if isValidActiveUser(installId, request.resource.data);
+      allow update: if isValidActiveUser(installId, request.resource.data)
+        && request.resource.data.first_seen_date == resource.data.first_seen_date;
+    }
+
+    // Default deny for every other collection/document
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

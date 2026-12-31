@@ -359,7 +359,7 @@ fun SettingsScreen(
             }
 
             item {
-                SectionCard(title = "ডাটা সুরক্ষা ও Keep Data (WhatsApp স্টাইলের চেয়েও উন্নত)") {
+                SectionCard(title = "ডাটা সুরক্ষা ও সংরক্ষণ (Keep Data)") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(
@@ -369,9 +369,9 @@ fun SettingsScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
-                                text = "১. ক্যাশ ক্লিয়ার সম্পূর্ণ নিরাপদ: আপনার ডাউনলোড করা অডিও (${QuranText.formatBytes(totalAudioBytes)}), তাফসীর/নুযূল (${QuranText.formatBytes(totalTafsirBytes)}), বুকমার্ক ও খতম হিসাব ক্যাশ ফোল্ডারে থাকে না—তাই ক্যাশ ক্লিয়ার করলেও কিছু মুছবে না।\n" +
-                                    "২. আনইনস্টল করার সময় \"Keep app data\" টিক দিলে সব ডাউনলোড করা সূরা ও তথ্য পুনরায় ইনস্টলের পর অটোমেটিক ফিরে আসবে।\n" +
-                                    "৩. অতিরিক্ত সুরক্ষার জন্য নিচে আপনার ফোনের যেকোনো ফোল্ডার নির্বাচন করে রাখুন—অ্যাপ সম্পূর্ণ মুছে ফেললেও আপনার ব্যাকআপ সেই ফোল্ডারেই সুরক্ষিত থাকবে।",
+                                text = "১. ক্যাশ ক্লিয়ারে সুরক্ষিত: ডাউনলোড করা অডিও (${QuranText.formatBytes(totalAudioBytes)}), তাফসীর ও শানে নুযূল (${QuranText.formatBytes(totalTafsirBytes)}), বুকমার্ক ও খতম অগ্রগতি অ্যাপের স্থায়ী স্টোরেজে সংরক্ষিত থাকে—ক্যাশ ক্লিয়ার করলে এগুলো মুছবে না।\n" +
+                                    "২. আনইনস্টলে ডাটা সংরক্ষণ: অ্যাপ আনইনস্টল করার সময় \"Keep app data\" নির্বাচন করলে আপনার ডাউনলোড করা সূরা ও সকল তথ্য পুনরায় ইনস্টলের পর স্বয়ংক্রিয়ভাবে ফিরে আসবে।\n" +
+                                    "৩. স্বয়ংক্রিয় ফোল্ডার ব্যাকআপ: নিচে ফোনের একটি স্থায়ী ফোল্ডার নির্বাচন করে রাখলে বুকমার্ক, নোট, রিমাইন্ডার ও সেটিংস নিয়মিত সংরক্ষিত থাকবে এবং প্রয়োজনে যেকোনো সময় ফিরিয়ে আনা যাবে।",
                                 fontFamily = banglaFont,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,

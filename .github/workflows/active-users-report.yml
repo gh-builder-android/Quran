@@ -1,0 +1,201 @@
+name: Active Users Report
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Active Users Report from Firestore
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::GitHub Secret 'FIREBASE_SERVICE_ACCOUNT_JSON' সেট করা হয়নি!"
+            exit 1
+          fi
+          node <<'EOF'
+          const crypto = require('crypto');
+          const https = require('https');
+          const fs = require('fs');
+
+          const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+          const nowSec = Math.floor(Date.now() / 1000);
+          const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+          const header = b64url({ alg: 'RS256', typ: 'JWT' });
+          const claim = b64url({
+            iss: sa.client_email,
+            scope: 'https://www.googleapis.com/auth/datastore',
+            aud: 'https://oauth2.googleapis.com/token',
+            iat: nowSec,
+            exp: nowSec + 3600
+          });
+          const signer = crypto.createSign('RSA-SHA256');
+          signer.update(`${header}.${claim}`);
+          const sig = signer.sign(sa.private_key, 'base64url');
+          const jwt = `${header}.${claim}.${sig}`;
+
+          function req(url, options, body) {
+            return new Promise((resolve, reject) => {
+              const r = https.request(url, options, (res) => {
+                let data = '';
+                res.on('data', (c) => data += c);
+                res.on('end', () => resolve({ status: res.statusCode, body: data }));
+              });
+              r.on('error', reject);
+              if (body) r.write(body);
+              r.end();
+            });
+          }
+
+          function formatBdDate(dateObj) {
+            const bdMs = dateObj.getTime() + 6 * 3600 * 1000;
+            const d = new Date(bdMs);
+            const y = d.getUTCFullYear();
+            const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+            const day = String(d.getUTCDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+          }
+
+          function daysDiff(dateStrA, dateStrB) {
+            const a = Date.parse(`${dateStrA}T00:00:00Z`);
+            const b = Date.parse(`${dateStrB}T00:00:00Z`);
+            if (Number.isNaN(a) || Number.isNaN(b)) return 99999;
+            return Math.floor((b - a) / (24 * 3600 * 1000));
+          }
+
+          function androidLabelFromSdk(sdk) {
+            const map = {
+              24: 'Android 7.0',
+              25: 'Android 7.1',
+              26: 'Android 8.0',
+              27: 'Android 8.1',
+              28: 'Android 9',
+              29: 'Android 10',
+              30: 'Android 11',
+              31: 'Android 12',
+              32: 'Android 12L',
+              33: 'Android 13',
+              34: 'Android 14',
+              35: 'Android 15',
+              36: 'Android 16'
+            };
+            return map[sdk] || `API ${sdk}`;
+          }
+
+          (async () => {
+            const tokenBody = `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`;
+            const tokRes = await req('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+            }, tokenBody);
+            const tokJson = JSON.parse(tokRes.body);
+            if (!tokJson.access_token) {
+              console.error('OAuth token error:', tokRes.body);
+              process.exit(1);
+            }
+
+            const docs = [];
+            let pageToken = '';
+            const base = `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents/active_users`;
+
+            do {
+              const query = pageToken
+                ? `${base}?pageSize=300&pageToken=${encodeURIComponent(pageToken)}`
+                : `${base}?pageSize=300`;
+              const res = await req(query, {
+                method: 'GET',
+                headers: { 'Authorization': `Bearer ${tokJson.access_token}` }
+              });
+              if (res.status < 200 || res.status >= 300) {
+                console.error(`Firestore error (${res.status}):`, res.body);
+                if (res.status === 404 || res.status === 403) {
+                  console.error('নিশ্চিত করুন Firebase Console → Firestore Database তৈরি করা হয়েছে এবং Service Account-এ Datastore/Firestore অনুমতি চালু আছে।');
+                }
+                process.exit(1);
+              }
+              const parsed = JSON.parse(res.body);
+              if (Array.isArray(parsed.documents)) {
+                docs.push(...parsed.documents);
+              }
+              pageToken = parsed.nextPageToken || '';
+            } while (pageToken);
+
+            const today = formatBdDate(new Date());
+            let dau = 0;
+            let wau = 0;
+            let mau = 0;
+            let newToday = 0;
+            const versionCounts = new Map();
+            const sdkCounts = new Map();
+
+            for (const doc of docs) {
+              const f = doc.fields || {};
+              const lastActive = f.last_active_date?.stringValue || '';
+              const firstSeen = f.first_seen_date?.stringValue || '';
+              const version = f.version?.stringValue || 'unknown';
+              const sdkInt = parseInt(f.sdk_int?.integerValue || '0', 10);
+
+              const age = daysDiff(lastActive, today);
+              if (age <= 0) dau++;
+              if (age >= 0 && age < 7) wau++;
+              if (age >= 0 && age < 30) mau++;
+              if (firstSeen === today) newToday++;
+
+              versionCounts.set(version, (versionCounts.get(version) || 0) + 1);
+              if (sdkInt > 0) {
+                sdkCounts.set(sdkInt, (sdkCounts.get(sdkInt) || 0) + 1);
+              }
+            }
+
+            const sortedVersions = [...versionCounts.entries()].sort((a, b) => b[1] - a[1]);
+            const sortedSdks = [...sdkCounts.entries()].sort((a, b) => b[0] - a[0]);
+
+            const reportLines = [
+              `# Quran App — Active Users Report`,
+              ``,
+              `**রিপোর্টের তারিখ (বাংলাদেশ সময়):** \`${today}\``,
+              ``,
+              `| মেট্রিক | সংখ্যা |`,
+              `| :--- | :---: |`,
+              `| মোট ইউজার (Total Unique Installs) | **${docs.length}** |`,
+              `| আজকের সক্রিয় ইউজার (DAU) | **${dau}** |`,
+              `| গত ৭ দিনের সক্রিয় ইউজার (WAU) | **${wau}** |`,
+              `| গত ৩০ দিনের সক্রিয় ইউজার (MAU) | **${mau}** |`,
+              `| আজকের নতুন ইউজার (New Today) | **${newToday}** |`,
+              ``
+            ];
+
+            if (sortedVersions.length > 0) {
+              reportLines.push(`## অ্যাপ ভার্সন অনুযায়ী বিভাজন`);
+              reportLines.push(`| ভার্সন | ইউজার সংখ্যা |`);
+              reportLines.push(`| :--- | :---: |`);
+              for (const [ver, cnt] of sortedVersions) {
+                reportLines.push(`| \`v${ver}\` | ${cnt} |`);
+              }
+              reportLines.push(``);
+            }
+
+            if (sortedSdks.length > 0) {
+              reportLines.push(`## Android ভার্সন অনুযায়ী বিভাজন`);
+              reportLines.push(`| Android ভার্সন | ইউজার সংখ্যা |`);
+              reportLines.push(`| :--- | :---: |`);
+              for (const [sdk, cnt] of sortedSdks) {
+                reportLines.push(`| ${androidLabelFromSdk(sdk)} | ${cnt} |`);
+              }
+              reportLines.push(``);
+            }
+
+            reportLines.push(`> *এটি সম্পূর্ণ বেনামী পরিসংখ্যান — সরাসরি শেয়ার করা APK-ও এখানে স্বয়ংক্রিয়ভাবে গণনা হয়।*`);
+            const markdown = reportLines.join('\n');
+            console.log(markdown);
+
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown + '\n');
+            }
+          })();
+          EOF
