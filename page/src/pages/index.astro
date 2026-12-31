@@ -1,0 +1,155 @@
+---
+import { existsSync } from 'node:fs';
+import '@fontsource/hind-siliguri/400.css';
+import '@fontsource/hind-siliguri/600.css';
+import '@fontsource/hind-siliguri/700.css';
+import '@fontsource/amiri/700.css';
+import release from '../release.json';
+
+const url = 'https://banglaquran.made-in.app/';
+const apk = 'https://github.com/gh-builder-android/Quran/releases/latest/download/Quran-latest.apk';
+const title = 'কুরআন বাংলা অ্যাপ ডাউনলোড | বিজ্ঞাপনমুক্ত অফলাইন আল-কুরআন (APK)';
+const desc = 'ফ্রি ও বিজ্ঞাপনমুক্ত কুরআন বাংলা অ্যান্ড্রয়েড অ্যাপ। অফলাইনে উসমানি আরবি, বাংলা ও ইংরেজি অনুবাদ, তাফসীর, অডিও তিলাওয়াত, নামাজের সময়সূচি ও কিবলা কম্পাস।';
+const shots = [
+  ['shot1.webp', 'হোম স্ক্রিন ও সূরার তালিকা'],
+  ['shot2.webp', 'আরবি ও বাংলা আয়াত পাঠ'],
+  ['shot3.webp', 'তাফসীর, অডিও ও ইসলামিক টুলস'],
+].filter(([f]) => existsSync(`public/shots/${f}`));
+
+const features = [
+  ['কুরআন পাঠ ও সার্চ', ['১১৪টি সূরা, ৬,২৩৬টি আয়াত অফলাইনে', 'মহিউদ্দীন খানের বাংলা ও Saheeh International ইংরেজি অনুবাদ', 'ভয়েস সার্চ, বুকমার্ক, নোট ও ডার্ক মোড']],
+  ['তাফসীর ও শানে নুযূল', ['একবার ডাউনলোড করলে অফলাইনে পড়া যায়', 'তাফসীরের ভেতরে শব্দ খোঁজা']],
+  ['অডিও তিলাওয়াত', ['আরবি তিলাওয়াত ও বাংলা অনুবাদ অডিও', 'অফলাইন ডাউনলোড ও ব্যাকগ্রাউন্ড প্লেব্যাক', 'রিপিট, স্পিড ও স্লিপ টাইমার']],
+  ['ইসলামিক টুলস', ['নামাজের সময়সূচি, কিবলা কম্পাস ও হিজরি ক্যালেন্ডার', 'রমজান চেকলিস্ট, খতম ট্র্যাকার ও ডিজিটাল তাসবীহ', 'কুরআন অ্যালার্ম ও হোম স্ক্রিন উইজেট']],
+];
+const faqs = [
+  ['কুরআন বাংলা অ্যাপটি কি ফ্রি?', 'হ্যাঁ, অ্যাপটি সম্পূর্ণ ফ্রি এবং এতে কোনো বিজ্ঞাপন নেই।'],
+  ['ইন্টারনেট ছাড়া কি পড়া যাবে?', 'হ্যাঁ, আরবি আয়াত ও অনুবাদ অফলাইনে পড়া যায়। তাফসীর ও অডিও অফলাইনে ব্যবহার করতে আগে একবার ডাউনলোড করতে হয়।'],
+  ['কোন ফোনে চলবে?', 'Android 7.0 বা তার পরের ভার্সনের ফোনে।'],
+  ['অ্যাপ আপডেট করব কীভাবে?', 'অ্যাপের সেটিংস থেকে ভার্সন ও আপডেট অপশনে যান, অথবা এই পেজ থেকে সর্বশেষ APK ডাউনলোড করে ইনস্টল করুন।'],
+];
+const ld = [
+  { '@context': 'https://schema.org', '@type': 'MobileApplication', name: 'কুরআন বাংলা', alternateName: ['Quran Bangla', 'Quran Arabic Bangla'],
+    operatingSystem: 'Android 7.0+', applicationCategory: 'ReferenceApplication', inLanguage: ['bn', 'ar', 'en'],
+    description: desc, url, downloadUrl: apk, image: `${url}og.png`,
+    ...(release.version && { softwareVersion: release.version }),
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'BDT' } },
+  { '@context': 'https://schema.org', '@type': 'FAQPage',
+    mainEntity: faqs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+];
+---
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={desc} />
+  <link rel="canonical" href={url} />
+  <meta name="theme-color" content="#06281e" />
+  <link rel="icon" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="bn_BD" />
+  <meta property="og:url" content={url} />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={desc} />
+  <meta property="og:image" content={`${url}og.png`} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json" is:inline set:html={JSON.stringify(ld)} />
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="ayah" lang="ar" dir="rtl">بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ</p>
+      <img class="logo" src="/logo.webp" width="168" height="168" alt="কুরআন বাংলা অ্যাপের লোগো" />
+      <h1>কুরআন বাংলা</h1>
+      <p class="lead">বিজ্ঞাপনমুক্ত অফলাইন আল-কুরআন অ্যাপ, আরবি, বাংলা ও ইংরেজি অনুবাদসহ</p>
+      <a class="btn" href={apk} rel="nofollow">অ্যাপ ডাউনলোড করুন</a>
+      <p class="meta">{release.version && `ভার্সন ${release.version} · `}ফ্রি APK · Android 7.0+</p>
+      <ul class="badges"><li>বিজ্ঞাপন নেই</li><li>অফলাইন</li><li>সম্পূর্ণ ফ্রি</li></ul>
+    </div>
+  </header>
+
+  <main>
+    {existsSync('public/shots/banner.webp') && (
+      <div class="wrap"><img class="banner" src="/shots/banner.webp" alt="কুরআন বাংলা অ্যাপের ব্যানার" /></div>
+    )}
+
+    {shots.length > 0 && (
+      <section class="wrap">
+        <h2>অ্যাপের স্ক্রিনশট</h2>
+        <div class="shots" tabindex="0">
+          {shots.map(([f, t]) => (
+            <figure><img src={`/shots/${f}`} alt={`কুরআন বাংলা অ্যাপ: ${t}`} loading="lazy" /><figcaption>{t}</figcaption></figure>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section class="wrap">
+      <h2>যা যা পাবেন</h2>
+      <div class="grid">
+        {features.map(([h, list]) => (
+          <article class="card"><h3>{h}</h3><ul>{(list as string[]).map((x) => <li>{x}</li>)}</ul></article>
+        ))}
+      </div>
+    </section>
+
+    <section class="wrap">
+      <h2>ইনস্টল করার নিয়ম</h2>
+      <ol class="card steps">
+        <li>"অ্যাপ ডাউনলোড করুন" বাটনে চাপুন।</li>
+        <li>ডাউনলোড শেষ হলে APK ফাইলটি খুলুন।</li>
+        <li>ফোন অনুমতি চাইলে ব্রাউজারের জন্য "Install unknown apps" চালু করুন, তারপর ইনস্টল করুন। ইনস্টলের পর অনুমতিটি বন্ধ করে দিতে পারেন।</li>
+      </ol>
+    </section>
+
+    <section class="wrap">
+      <h2>সাধারণ প্রশ্ন</h2>
+      {faqs.map(([q, a]) => <details class="card"><summary>{q}</summary><p>{a}</p></details>)}
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p><a href="https://github.com/gh-builder-android/Quran">GitHub রিপো</a> · <a href="https://omor.is-a.dev/appstore/apk/com.quran.arabic.bangla.app">APKStore</a> · <a href="https://omor.is-a.dev/CraftByte/p/quran-bangla/">CraftByte Shop</a></p>
+  </footer>
+
+  <div class="sticky"><a class="btn" href={apk} rel="nofollow">অ্যাপ ডাউনলোড করুন</a></div>
+</body>
+</html>
+
+<style is:global>
+  :root { --bg: #06281e; --card: #0c3a2c; --gold: #ffd66b; --text: #f7f3e8; --muted: #c5d8cf; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 400 18px/1.7 'Hind Siliguri', sans-serif; padding-bottom: 96px; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 32px 16px; }
+  .hero { text-align: center; background: radial-gradient(circle at 50% 0, #14604a, var(--bg) 75%); }
+  .ayah { font: 700 30px/2 'Amiri', serif; color: var(--gold); }
+  .logo { width: 168px; height: 168px; border-radius: 36px; margin: 8px auto; }
+  h1 { font-size: clamp(40px, 11vw, 64px); line-height: 1.4; }
+  h2 { color: var(--gold); text-align: center; font-size: 30px; margin-bottom: 20px; }
+  h3 { color: var(--gold); font-size: 22px; margin-bottom: 8px; }
+  .lead { font-size: 20px; color: var(--muted); max-width: 520px; margin: 0 auto 24px; }
+  .btn { display: inline-block; background: var(--gold); color: var(--bg); font-weight: 700; font-size: 20px; text-decoration: none; padding: 14px 36px; border-radius: 999px; }
+  .btn:focus-visible, summary:focus-visible, .shots:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .meta { color: var(--muted); font-size: 16px; margin-top: 12px; }
+  .badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; list-style: none; margin-top: 20px; }
+  .badges li { border: 1px solid var(--gold); border-radius: 999px; padding: 4px 16px; font-size: 16px; }
+  .banner { display: block; width: 100%; height: auto; border-radius: 20px; }
+  .shots { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 12px; }
+  .shots figure { flex: 0 0 min(72vw, 270px); scroll-snap-align: center; text-align: center; margin: 0 auto; }
+  .shots img { width: 100%; height: auto; border-radius: 22px; border: 3px solid var(--card); }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .card { background: var(--card); border: 1px solid #1d5a46; border-radius: 20px; padding: 20px; }
+  .card ul, ol.steps { padding-left: 40px; }
+  .card ul { padding-left: 20px; }
+  details { margin-bottom: 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { margin-top: 8px; color: var(--muted); }
+  footer { text-align: center; }
+  footer a { color: var(--gold); }
+  .sticky { position: fixed; inset: auto 0 0 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(6, 40, 30, .95); text-align: center; }
+  .sticky .btn { display: block; max-width: 420px; margin: 0 auto; }
+  @media (min-width: 760px) { .sticky { display: none; } body { padding-bottom: 0; } }
+</style>

@@ -1,0 +1,17 @@
+{
+  "name": "banglaquran-page",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "node scripts/fetch-data.mjs && astro build"
+  },
+  "dependencies": {
+    "@fontsource/amiri": "^6.0.1",
+    "@fontsource/hind-siliguri": "^6.0.0",
+    "astro": "^7.5.5"
+  }
+}

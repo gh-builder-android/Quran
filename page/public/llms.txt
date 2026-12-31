@@ -1,0 +1,12 @@
+# কুরআন বাংলা (Quran Arabic–Bangla)
+
+> ফ্রি, বিজ্ঞাপনমুক্ত অ্যান্ড্রয়েড কুরআন অ্যাপ (বাংলাদেশ ও বাংলাভাষীদের জন্য)। A free, ad-free Android Quran app with Arabic, Bangla and English.
+
+- ১১৪টি সূরা, ৬,২৩৬টি আয়াত অফলাইনে
+- বাংলা অনুবাদ: মহিউদ্দীন খান; ইংরেজি: Saheeh International
+- তাফসীর ও অডিও (ডাউনলোডের পর অফলাইন), নামাজের সময়সূচি, কিবলা কম্পাস
+- Android 7.0+; package: com.quran.arabic.bangla.app
+
+## লিংক
+- [ওয়েবসাইট ও ডাউনলোড](https://banglaquran.made-in.app/)
+- [সোর্স](https://github.com/gh-builder-android/Quran)
