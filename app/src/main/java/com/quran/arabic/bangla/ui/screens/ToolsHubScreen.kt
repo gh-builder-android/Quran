@@ -26,15 +26,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -80,7 +85,13 @@ fun ToolsHubScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenRamadan: () -> Unit = {},
     onOpenDailyAmal: () -> Unit = {},
-    onOpenMonthlyCalendar: () -> Unit = {}
+    onOpenMonthlyCalendar: () -> Unit = {},
+    onOpenHifz: () -> Unit = {},
+    onOpenMasnoonDuas: () -> Unit = {},
+    onOpenTopics: () -> Unit = {},
+    onOpenZakat: () -> Unit = {},
+    onOpenInsights: () -> Unit = {},
+    onOpenJumma: () -> Unit = {}
 ) {
     val extraColors = LocalQuranColors.current
     val hijri = remember(preferences.hijriOffsetDays, preferences.useBanglaDigits) {
@@ -166,6 +177,87 @@ fun ToolsHubScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                Text(
+                    text = "নতুন ও বিশেষ ফিচার",
+                    fontFamily = banglaFont,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = extraColors.accent,
+                    modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.Psychology,
+                    title = "হিফজ ও মুখস্থ মোড",
+                    subtitle = "আয়াত রেঞ্জ লুপ অডিও, আরবি/বাংলা ঢেকে পরীক্ষা ও মুখস্থ ট্র্যাকিং",
+                    banglaFont = banglaFont,
+                    testTag = "tool_hifz",
+                    onClick = onOpenHifz
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.AutoAwesome,
+                    title = "মাসনুন দোয়া ও সকাল-সন্ধ্যার আজকার",
+                    subtitle = "উচ্চারণ, অর্থ, রেফারেন্স, প্রিয় তালিকা ও কাউন্টারসহ দৈনিক দোয়া",
+                    banglaFont = banglaFont,
+                    testTag = "tool_masnoon_duas",
+                    onClick = onOpenMasnoonDuas
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.MenuBook,
+                    title = "বিষয়ভিত্তিক কুরআন (১০টি বিষয়)",
+                    subtitle = "ধৈর্য, তাওবা, রিজিক, পিতামাতা, জান্নাত ও সান্ত্বনার আয়াতসমূহ",
+                    banglaFont = banglaFont,
+                    testTag = "tool_topics",
+                    onClick = onOpenTopics
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.Calculate,
+                    title = "যাকাত ক্যালকুলেটর",
+                    subtitle = "নগদ, স্বর্ণ-রূপা (ভরি/গ্রাম), ব্যবসা, ঋণ ও নেসাবের হিসাব",
+                    banglaFont = banglaFont,
+                    testTag = "tool_zakat",
+                    onClick = onOpenZakat
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.Insights,
+                    title = "পড়ার স্ট্রিক ও সাপ্তাহিক রিপোর্ট",
+                    subtitle = "গত ৭ দিনের চার্ট, সর্বোচ্চ স্ট্রিক, হিফজ ও খতম অগ্রগতি শেয়ার",
+                    banglaFont = banglaFont,
+                    testTag = "tool_insights",
+                    onClick = onOpenInsights
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.Star,
+                    title = "জুমার বিশেষ চেকলিস্ট",
+                    subtitle = "সূরা কাহফ, দরূদ ও শুক্রবারের সুন্নাহ আমলের সাপ্তাহিক তালিকা",
+                    banglaFont = banglaFont,
+                    testTag = "tool_jumma",
+                    onClick = onOpenJumma
+                )
+            }
+            item {
+                Text(
+                    text = "সকল টুলস ও সেটিংস",
+                    fontFamily = banglaFont,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = extraColors.subText,
+                    modifier = Modifier.padding(top = 8.dp, start = 4.dp)
+                )
             }
 
             item {

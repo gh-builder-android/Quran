@@ -83,13 +83,17 @@ import com.quran.arabic.bangla.notifications.PrayerAlertScheduler
 import com.quran.arabic.bangla.analytics.ActiveUserTracker
 import com.quran.arabic.bangla.notifications.QuranMessagingService
 import com.quran.arabic.bangla.notifications.ThursdayBannerScheduler
+import com.quran.arabic.bangla.data.QuranFeaturesStore
 import com.quran.arabic.bangla.ui.screens.AudioManagerScreen
 import com.quran.arabic.bangla.ui.screens.BookmarksScreen
 import com.quran.arabic.bangla.ui.screens.DailyAmalScreen
 import com.quran.arabic.bangla.ui.screens.DonationScreen
+import com.quran.arabic.bangla.ui.screens.HifzMemorizationScreen
 import com.quran.arabic.bangla.ui.screens.HijriCalendarScreen
 import com.quran.arabic.bangla.ui.screens.HomeScreen
+import com.quran.arabic.bangla.ui.screens.JummaChecklistScreen
 import com.quran.arabic.bangla.ui.screens.KhatamTrackerScreen
+import com.quran.arabic.bangla.ui.screens.MasnoonDuasScreen
 import com.quran.arabic.bangla.ui.screens.MonthlyPrayerCalendarScreen
 import com.quran.arabic.bangla.ui.screens.NotificationsScreen
 import com.quran.arabic.bangla.ui.screens.PrayerQiblaScreen
@@ -98,6 +102,7 @@ import com.quran.arabic.bangla.ui.screens.RabbanaDuasScreen
 import com.quran.arabic.bangla.ui.screens.RamadanScreen
 import com.quran.arabic.bangla.ui.screens.ReaderScreen
 import com.quran.arabic.bangla.ui.screens.ReadingHistoryScreen
+import com.quran.arabic.bangla.ui.screens.ReadingInsightsScreen
 import com.quran.arabic.bangla.ui.screens.RemindersScreen
 import com.quran.arabic.bangla.ui.screens.SajdahListScreen
 import com.quran.arabic.bangla.ui.screens.SettingsScreen
@@ -106,8 +111,10 @@ import com.quran.arabic.bangla.ui.screens.SourcesScreen
 import com.quran.arabic.bangla.ui.screens.TafsirLibraryScreen
 import com.quran.arabic.bangla.ui.screens.TasbihScreen
 import com.quran.arabic.bangla.ui.screens.ToolsHubScreen
+import com.quran.arabic.bangla.ui.screens.TopicQuranScreen
 import com.quran.arabic.bangla.ui.screens.VideoPlayerScreen
 import com.quran.arabic.bangla.ui.screens.WidgetConfigScreen
+import com.quran.arabic.bangla.ui.screens.ZakatCalculatorScreen
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
 import com.quran.arabic.bangla.ui.theme.QuranTheme
 import com.quran.arabic.bangla.ui.theme.paletteFor
@@ -141,6 +148,12 @@ private const val ROUTE_RAMADAN = "ramadan"
 private const val ROUTE_DAILY_AMAL = "daily_amal"
 private const val ROUTE_MONTHLY_CALENDAR = "monthly_calendar"
 private const val ROUTE_VIDEO_PLAYER = "video/{notifId}"
+private const val ROUTE_HIFZ = "hifz"
+private const val ROUTE_MASNOON_DUAS = "masnoon_duas"
+private const val ROUTE_TOPICS = "topics"
+private const val ROUTE_ZAKAT = "zakat"
+private const val ROUTE_INSIGHTS = "insights"
+private const val ROUTE_JUMMA = "jumma"
 
 private data class BottomNavTab(
     val route: String,
@@ -362,6 +375,12 @@ private fun QuranApp(
         viewModel.toastEvents.collect { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    // Keep weekly reading insights synced whenever Khatam stats change
+    val featuresStore = remember(context) { QuranFeaturesStore(context) }
+    LaunchedEffect(preferences.khatamTodayAyahs, preferences.khatamStreakDays) {
+        featuresStore.syncTodayAyahCount(preferences.khatamTodayAyahs, preferences.khatamStreakDays)
     }
 
     QuranTheme(themeMode = preferences.themeMode) {
@@ -838,7 +857,13 @@ private fun QuranApp(
                                         onOpenNotifications = { navController.navigate(ROUTE_NOTIFICATIONS) { launchSingleTop = true } },
                                         onOpenRamadan = { navController.navigate(ROUTE_RAMADAN) { launchSingleTop = true } },
                                         onOpenDailyAmal = { navController.navigate(ROUTE_DAILY_AMAL) { launchSingleTop = true } },
-                                        onOpenMonthlyCalendar = { navController.navigate(ROUTE_MONTHLY_CALENDAR) { launchSingleTop = true } }
+                                        onOpenMonthlyCalendar = { navController.navigate(ROUTE_MONTHLY_CALENDAR) { launchSingleTop = true } },
+                                        onOpenHifz = { navController.navigate(ROUTE_HIFZ) { launchSingleTop = true } },
+                                        onOpenMasnoonDuas = { navController.navigate(ROUTE_MASNOON_DUAS) { launchSingleTop = true } },
+                                        onOpenTopics = { navController.navigate(ROUTE_TOPICS) { launchSingleTop = true } },
+                                        onOpenZakat = { navController.navigate(ROUTE_ZAKAT) { launchSingleTop = true } },
+                                        onOpenInsights = { navController.navigate(ROUTE_INSIGHTS) { launchSingleTop = true } },
+                                        onOpenJumma = { navController.navigate(ROUTE_JUMMA) { launchSingleTop = true } }
                                     )
                                 }
 
@@ -1051,6 +1076,79 @@ private fun QuranApp(
                                         preferences = preferences,
                                         banglaFont = banglaFont,
                                         onBack = { navController.popBackStack() }
+                                    )
+                                }
+
+                                composable(ROUTE_HIFZ) {
+                                    HifzMemorizationScreen(
+                                        surahs = state.surahs,
+                                        playbackState = playbackState,
+                                        useBanglaDigits = preferences.useBanglaDigits,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onPlayAyah = { sId, aNum, singleOnly ->
+                                            ensureNotificationPermission()
+                                            viewModel.playAyah(sId, aNum, singleOnly)
+                                        },
+                                        onStopPlayback = viewModel::stopPlayback,
+                                        onOpenReader = { sId, aNum ->
+                                            navController.navigate("reader/$sId/$aNum") { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_MASNOON_DUAS) {
+                                    MasnoonDuasScreen(
+                                        useBanglaDigits = preferences.useBanglaDigits,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
+
+                                composable(ROUTE_TOPICS) {
+                                    TopicQuranScreen(
+                                        surahs = state.surahs,
+                                        useBanglaDigits = preferences.useBanglaDigits,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenAyah = { sId, aNum ->
+                                            navController.navigate("reader/$sId/$aNum") { launchSingleTop = true }
+                                        }
+                                    )
+                                }
+
+                                composable(ROUTE_ZAKAT) {
+                                    ZakatCalculatorScreen(
+                                        useBanglaDigits = preferences.useBanglaDigits,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
+
+                                composable(ROUTE_INSIGHTS) {
+                                    ReadingInsightsScreen(
+                                        preferences = preferences,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenKhatam = { navController.navigate(ROUTE_KHATAM) { launchSingleTop = true } }
+                                    )
+                                }
+
+                                composable(ROUTE_JUMMA) {
+                                    JummaChecklistScreen(
+                                        useBanglaDigits = preferences.useBanglaDigits,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenSurah = { sId, aNum ->
+                                            navController.navigate("reader/$sId/$aNum") { launchSingleTop = true }
+                                        },
+                                        onOpenReminders = {
+                                            ensureNotificationPermission()
+                                            navController.navigate(ROUTE_REMINDERS) { launchSingleTop = true }
+                                        }
                                     )
                                 }
                             }
