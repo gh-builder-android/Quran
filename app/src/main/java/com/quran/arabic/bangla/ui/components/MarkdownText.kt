@@ -3,6 +3,7 @@ package com.quran.arabic.bangla.ui.components
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,17 +14,31 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -32,6 +47,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -150,6 +166,92 @@ fun MarkdownText(
                         ClickableMarkdownParagraph(annotated, fontFamily, textColor, 14.sp, ::openUrl)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Collapsible wrapper around [MarkdownText] so long notification bodies and video
+ * descriptions show a compact preview with a smooth gradient fade and an
+ * "আরও পড়ুন" / "সংক্ষিপ্ত করুন" toggle button.
+ */
+@Composable
+fun CollapsibleMarkdownText(
+    markdown: String,
+    fontFamily: FontFamily,
+    fadeColor: Color,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    linkColor: Color = MaterialTheme.colorScheme.primary,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    collapseCharThreshold: Int = 160,
+    collapseNewlineThreshold: Int = 3,
+    maxCollapsedHeight: Dp = 96.dp,
+    toggleTestTag: String = "read_more_toggle",
+    modifier: Modifier = Modifier
+) {
+    val isLongText = remember(markdown, collapseCharThreshold, collapseNewlineThreshold) {
+        markdown.length > collapseCharThreshold ||
+            markdown.count { it == '\n' } >= collapseNewlineThreshold
+    }
+    var expanded by remember(markdown) { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .let { mod ->
+                    if (isLongText && !expanded) {
+                        mod.heightIn(max = maxCollapsedHeight).clipToBounds()
+                    } else mod
+                }
+        ) {
+            MarkdownText(
+                markdown = markdown,
+                fontFamily = fontFamily,
+                textColor = textColor,
+                linkColor = linkColor,
+                accentColor = accentColor
+            )
+            if (isLongText && !expanded) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, fadeColor)
+                            )
+                        )
+                )
+            }
+        }
+        if (isLongText) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .heightIn(min = 48.dp)
+                    .testTag(toggleTestTag)
+            ) {
+                Text(
+                    text = if (expanded) "সংক্ষিপ্ত করুন" else "আরও পড়ুন",
+                    fontFamily = fontFamily,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.media.MediaPlayer
 import android.net.Uri
@@ -21,11 +22,15 @@ import android.webkit.WebViewClient
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,19 +62,16 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,13 +84,19 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import java.util.Locale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -102,10 +110,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.quran.arabic.bangla.notifications.InboxNotification
+import com.quran.arabic.bangla.notifications.NotificationHelper
 import com.quran.arabic.bangla.notifications.VideoLinkParser
-import com.quran.arabic.bangla.ui.components.MarkdownText
+import com.quran.arabic.bangla.ui.components.CollapsibleMarkdownText
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @Composable
 fun VideoPlayerScreen(
@@ -125,23 +137,87 @@ fun VideoPlayerScreen(
 
     var isFullscreen by remember { mutableStateOf(false) }
     var detectedPortraitDirect by remember { mutableStateOf(notification.videoIsPortrait) }
-    var descriptionExpanded by remember { mutableStateOf(false) }
     val isPortraitVideo = ytInfo?.isPortrait ?: detectedPortraitDirect
     val activeImmersive = isFullscreen || isDeviceLandscape
 
     // Shared YouTube player bridge state so clean controls sit outside the video frame in portrait
+    // and an opaque thumbnail cover hides YouTube's forced "More videos" pause/end shelf instantly.
     var ytIsReady by remember(videoUrl) { mutableStateOf(false) }
     var ytIsPlaying by remember(videoUrl) { mutableStateOf(false) }
+    var ytHasStartedPlaying by remember(videoUrl) { mutableStateOf(false) }
+    var ytUserPaused by remember(videoUrl) { mutableStateOf(false) }
+    var ytEnded by remember(videoUrl) { mutableStateOf(false) }
+    var ytStateCode by remember(videoUrl) { mutableIntStateOf(-1) }
     var ytIsMuted by remember(videoUrl) { mutableStateOf(false) }
     var ytCurrentSec by remember(videoUrl) { mutableFloatStateOf(0f) }
     var ytDurationSec by remember(videoUrl) { mutableFloatStateOf(0f) }
     var ytSliderDragging by remember { mutableStateOf(false) }
     var ytSliderFraction by remember { mutableFloatStateOf(0f) }
+    var ytShowFullscreenControls by remember { mutableStateOf(true) }
+    var ytThumbnail by remember(videoUrl, notification.imageUrl) { mutableStateOf<Bitmap?>(null) }
     val ytWebViewHolder = remember(videoUrl) { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(ytInfo?.videoId, notification.imageUrl) {
+        if (ytInfo != null) {
+            val candidates = listOfNotNull(
+                notification.imageUrl?.takeIf { it.isNotBlank() },
+                "https://i.ytimg.com/vi/${ytInfo.videoId}/hqdefault.jpg"
+            )
+            val bmp = withContext(Dispatchers.IO) {
+                var loaded: Bitmap? = null
+                for (url in candidates) {
+                    loaded = NotificationHelper.downloadBitmap(url)
+                    if (loaded != null) break
+                }
+                loaded
+            }
+            ytThumbnail = bmp
+        }
+    }
+
+    LaunchedEffect(ytShowFullscreenControls, ytIsPlaying, ytSliderDragging, activeImmersive) {
+        if (activeImmersive && ytShowFullscreenControls && ytIsPlaying && !ytSliderDragging) {
+            delay(3500L)
+            ytShowFullscreenControls = false
+        }
+    }
 
     fun ytEval(js: String) {
         ytWebViewHolder.value?.post {
             ytWebViewHolder.value?.evaluateJavascript(js, null)
+        }
+    }
+
+    fun playYouTube() {
+        ytEnded = false
+        ytUserPaused = false
+        ytShowFullscreenControls = true
+        ytEval("if(ytPlayer) ytPlayer.playVideo();")
+    }
+
+    fun pauseYouTube() {
+        // Flip cover ON before calling pauseVideo() so YouTube's "More videos" shelf never flashes
+        ytUserPaused = true
+        ytIsPlaying = false
+        ytShowFullscreenControls = true
+        ytEval("if(ytPlayer) ytPlayer.pauseVideo();")
+    }
+
+    fun toggleYouTubePlayPause() {
+        if (ytIsPlaying && !ytUserPaused) pauseYouTube() else playYouTube()
+    }
+
+    fun seekYouTubeTo(targetSec: Float) {
+        val clamped = targetSec.coerceIn(0f, ytDurationSec.coerceAtLeast(1f))
+        ytCurrentSec = clamped
+        ytEnded = false
+        if (ytDurationSec > 0f) {
+            ytSliderFraction = (clamped / ytDurationSec).coerceIn(0f, 1f)
+        }
+        if (ytUserPaused) {
+            ytEval("if(ytPlayer){ ytPlayer.seekTo($clamped, true); ytPlayer.pauseVideo(); }")
+        } else {
+            ytEval("if(ytPlayer) ytPlayer.seekTo($clamped, true);")
         }
     }
 
@@ -264,19 +340,37 @@ fun VideoPlayerScreen(
             if (ytInfo != null) {
                 YouTubeInAppPlayer(
                     videoId = ytInfo.videoId,
-                    isFullscreen = activeImmersive,
                     webViewHolder = ytWebViewHolder,
                     onReady = { duration ->
                         ytIsReady = true
                         if (duration > 0f) ytDurationSec = duration
                     },
                     onStateChange = { stateCode ->
-                        // 1 = PLAYING, 2 = PAUSED, 0 = ENDED
-                        ytIsPlaying = stateCode == 1
-                        if (stateCode == 0) {
-                            ytCurrentSec = 0f
-                            ytSliderFraction = 0f
-                            ytIsPlaying = false
+                        // -1 = UNSTARTED, 0 = ENDED, 1 = PLAYING, 2 = PAUSED, 3 = BUFFERING
+                        ytStateCode = stateCode
+                        when (stateCode) {
+                            1 -> {
+                                if (ytUserPaused) {
+                                    // Keep clean pause cover if user tapped pause right as play fired
+                                    ytEval("if(ytPlayer) ytPlayer.pauseVideo();")
+                                    ytIsPlaying = false
+                                } else {
+                                    ytHasStartedPlaying = true
+                                    ytEnded = false
+                                    ytIsPlaying = true
+                                }
+                            }
+                            2 -> {
+                                ytIsPlaying = false
+                            }
+                            0 -> {
+                                ytEnded = true
+                                ytUserPaused = true
+                                ytCurrentSec = 0f
+                                ytSliderFraction = 0f
+                                ytIsPlaying = false
+                                ytShowFullscreenControls = true
+                            }
                         }
                     },
                     onTimeUpdate = { cur, dur ->
@@ -288,9 +382,91 @@ fun VideoPlayerScreen(
                             }
                         }
                     },
-                    onToggleFullscreen = { toggleFullscreen() },
                     modifier = Modifier.fillMaxSize()
                 )
+
+                // Full-frame transparent touch shield:
+                // Blocks taps and vertical/horizontal swipes from reaching YouTube's iframe so
+                // the "More videos" carousel can never be dragged up or tapped, and never jumps out to YouTube.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(activeImmersive) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (activeImmersive) {
+                                        ytShowFullscreenControls = !ytShowFullscreenControls
+                                    } else {
+                                        toggleYouTubePlayPause()
+                                    }
+                                },
+                                onDoubleTap = { toggleYouTubePlayPause() }
+                            )
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ -> change.consume() }
+                        }
+                )
+
+                // Opaque clean cover shown before playback starts, while paused, or when ended.
+                // Completely conceals YouTube's forced "More videos" suggested-video thumbnail shelf.
+                val showCleanCover = ytUserPaused || ytEnded || !ytHasStartedPlaying || ytStateCode == 2
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showCleanCover,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                if (ytIsReady) playYouTube()
+                            }
+                            .testTag("yt_clean_cover")
+                    ) {
+                        if (ytThumbnail != null) {
+                            Image(
+                                bitmap = ytThumbnail!!.asImageBitmap(),
+                                contentDescription = notification.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.45f))
+                        )
+                        if (!ytIsReady) {
+                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(42.dp))
+                        } else {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(66.dp)
+                                    .background(Color.White.copy(alpha = 0.94f), CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = if (ytEnded) Icons.Filled.Replay else Icons.Filled.PlayArrow,
+                                    contentDescription = if (ytEnded) "আবার চালান" else "চালান",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Mid-playback buffering spinner
+                if (ytStateCode == 3 && ytHasStartedPlaying && !ytUserPaused) {
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(40.dp))
+                }
             } else {
                 DirectHdVideoPlayer(
                     videoUrl = videoUrl,
@@ -305,45 +481,69 @@ fun VideoPlayerScreen(
                 )
             }
 
+            // Sleek exit-fullscreen button in top-right when immersive YouTube playback controls are visible
+            if (ytInfo != null && activeImmersive) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = ytShowFullscreenControls || ytUserPaused || ytEnded,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                            .clickable(onClick = { toggleFullscreen() })
+                            .testTag("youtube_fullscreen_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.FullscreenExit,
+                            contentDescription = "ছোট করুন",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+
             // Sleek bottom control strip in fullscreen landscape for YouTube
             if (ytInfo != null && activeImmersive && ytIsReady) {
-                YouTubeControlBar(
-                    isPlaying = ytIsPlaying,
-                    isMuted = ytIsMuted,
-                    isFullscreen = true,
-                    currentSec = ytCurrentSec,
-                    durationSec = ytDurationSec,
-                    sliderFraction = ytSliderFraction,
-                    onPlayPause = {
-                        if (ytIsPlaying) ytEval("if(ytPlayer) ytPlayer.pauseVideo();")
-                        else ytEval("if(ytPlayer) ytPlayer.playVideo();")
-                    },
-                    onSeekDelta = { delta ->
-                        val target = (ytCurrentSec + delta).coerceIn(0f, ytDurationSec.coerceAtLeast(1f))
-                        ytCurrentSec = target
-                        ytEval("if(ytPlayer) ytPlayer.seekTo($target, true);")
-                    },
-                    onSliderChange = {
-                        ytSliderDragging = true
-                        ytSliderFraction = it
-                    },
-                    onSliderFinish = {
-                        val target = (ytSliderFraction * ytDurationSec).coerceIn(0f, ytDurationSec)
-                        ytCurrentSec = target
-                        ytSliderDragging = false
-                        ytEval("if(ytPlayer) ytPlayer.seekTo($target, true);")
-                    },
-                    onToggleMute = {
-                        val next = !ytIsMuted
-                        ytIsMuted = next
-                        ytEval(if (next) "if(ytPlayer) ytPlayer.mute();" else "if(ytPlayer) ytPlayer.unMute();")
-                    },
-                    onToggleFullscreen = { toggleFullscreen() },
-                    backgroundColor = Color.Black.copy(alpha = 0.72f),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = ytShowFullscreenControls || ytUserPaused || ytEnded,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    YouTubeControlBar(
+                        isPlaying = ytIsPlaying && !ytUserPaused,
+                        isMuted = ytIsMuted,
+                        isFullscreen = true,
+                        currentSec = ytCurrentSec,
+                        durationSec = ytDurationSec,
+                        sliderFraction = ytSliderFraction,
+                        onPlayPause = { toggleYouTubePlayPause() },
+                        onSeekDelta = { delta -> seekYouTubeTo(ytCurrentSec + delta) },
+                        onSliderChange = {
+                            ytSliderDragging = true
+                            ytSliderFraction = it
+                        },
+                        onSliderFinish = {
+                            ytSliderDragging = false
+                            seekYouTubeTo(ytSliderFraction * ytDurationSec)
+                        },
+                        onToggleMute = {
+                            val next = !ytIsMuted
+                            ytIsMuted = next
+                            ytEval(if (next) "if(ytPlayer) ytPlayer.mute();" else "if(ytPlayer) ytPlayer.unMute();")
+                        },
+                        onToggleFullscreen = { toggleFullscreen() },
+                        backgroundColor = Color.Black.copy(alpha = 0.78f),
+                        modifier = Modifier.navigationBarsPadding()
+                    )
+                }
             }
         }
 
@@ -351,30 +551,21 @@ fun VideoPlayerScreen(
         // so it never triggers YouTube's paused suggested-videos overlay and keeps the HD frame unobstructed.
         if (ytInfo != null && !activeImmersive) {
             YouTubeControlBar(
-                isPlaying = ytIsPlaying,
+                isPlaying = ytIsPlaying && !ytUserPaused,
                 isMuted = ytIsMuted,
                 isFullscreen = false,
                 currentSec = ytCurrentSec,
                 durationSec = ytDurationSec,
                 sliderFraction = ytSliderFraction,
-                onPlayPause = {
-                    if (ytIsPlaying) ytEval("if(ytPlayer) ytPlayer.pauseVideo();")
-                    else ytEval("if(ytPlayer) ytPlayer.playVideo();")
-                },
-                onSeekDelta = { delta ->
-                    val target = (ytCurrentSec + delta).coerceIn(0f, ytDurationSec.coerceAtLeast(1f))
-                    ytCurrentSec = target
-                    ytEval("if(ytPlayer) ytPlayer.seekTo($target, true);")
-                },
+                onPlayPause = { toggleYouTubePlayPause() },
+                onSeekDelta = { delta -> seekYouTubeTo(ytCurrentSec + delta) },
                 onSliderChange = {
                     ytSliderDragging = true
                     ytSliderFraction = it
                 },
                 onSliderFinish = {
-                    val target = (ytSliderFraction * ytDurationSec).coerceIn(0f, ytDurationSec)
-                    ytCurrentSec = target
                     ytSliderDragging = false
-                    ytEval("if(ytPlayer) ytPlayer.seekTo($target, true);")
+                    seekYouTubeTo(ytSliderFraction * ytDurationSec)
                 },
                 onToggleMute = {
                     val next = !ytIsMuted
@@ -447,73 +638,25 @@ fun VideoPlayerScreen(
                 )
 
                 if (notification.bodyMarkdown.isNotBlank()) {
-                    val isLongDescription = remember(notification.bodyMarkdown) {
-                        notification.bodyMarkdown.length > 180 ||
-                            notification.bodyMarkdown.count { it == '\n' } >= 3
-                    }
                     val cardColor = MaterialTheme.colorScheme.surface
                     Surface(
                         color = cardColor,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateContentSize()
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .let { mod ->
-                                        if (isLongDescription && !descriptionExpanded) {
-                                            mod.heightIn(max = 104.dp).clipToBounds()
-                                        } else mod
-                                    }
-                            ) {
-                                MarkdownText(
-                                    markdown = notification.bodyMarkdown,
-                                    fontFamily = banglaFont,
-                                    textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-                                    linkColor = extraColors.accent,
-                                    accentColor = extraColors.accent
-                                )
-                                if (isLongDescription && !descriptionExpanded) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .fillMaxWidth()
-                                            .height(36.dp)
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    colors = listOf(Color.Transparent, cardColor)
-                                                )
-                                            )
-                                    )
-                                }
-                            }
-                            if (isLongDescription) {
-                                TextButton(
-                                    onClick = { descriptionExpanded = !descriptionExpanded },
-                                    modifier = Modifier
-                                        .align(Alignment.End)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("video_description_read_more")
-                                ) {
-                                    Text(
-                                        text = if (descriptionExpanded) "সংক্ষিপ্ত করুন" else "আরও পড়ুন",
-                                        fontFamily = banglaFont,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = extraColors.accent
-                                    )
-                                    Icon(
-                                        imageVector = if (descriptionExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = extraColors.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
+                        CollapsibleMarkdownText(
+                            markdown = notification.bodyMarkdown,
+                            fontFamily = banglaFont,
+                            fadeColor = cardColor,
+                            textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                            linkColor = extraColors.accent,
+                            accentColor = extraColors.accent,
+                            collapseCharThreshold = 150,
+                            collapseNewlineThreshold = 3,
+                            maxCollapsedHeight = 96.dp,
+                            toggleTestTag = "video_description_read_more",
+                            modifier = Modifier.padding(14.dp)
+                        )
                     }
                 }
             }
@@ -544,18 +687,13 @@ private fun YouTubeControlBar(
             .background(backgroundColor)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Slider(
-            value = sliderFraction.coerceIn(0f, 1f),
+        VideoProgressSeekBar(
+            fraction = sliderFraction,
             onValueChange = onSliderChange,
             onValueChangeFinished = onSliderFinish,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color.White.copy(alpha = 0.35f)
-            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(26.dp)
+                .padding(horizontal = 4.dp)
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -613,6 +751,77 @@ private fun YouTubeControlBar(
 }
 
 /**
+ * Sleek video-player progress bar with a thin track and crisp circular thumb
+ * (replaces Material 3's chunky vertical pill slider thumb).
+ */
+@Composable
+private fun VideoProgressSeekBar(
+    fraction: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var widthPx by remember { mutableIntStateOf(1) }
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestOnFinish by rememberUpdatedState(onValueChangeFinished)
+    val clamped = fraction.coerceIn(0f, 1f)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(32.dp)
+            .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val f = (offset.x / widthPx.toFloat()).coerceIn(0f, 1f)
+                    latestOnChange(f)
+                    latestOnFinish()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        latestOnChange((offset.x / widthPx.toFloat()).coerceIn(0f, 1f))
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        latestOnChange((change.position.x / widthPx.toFloat()).coerceIn(0f, 1f))
+                    },
+                    onDragEnd = { latestOnFinish() },
+                    onDragCancel = { latestOnFinish() }
+                )
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+            val trackHeight = 3.5.dp.toPx()
+            val thumbRadius = 6.dp.toPx()
+            val centerY = size.height / 2f
+            val trackTop = centerY - trackHeight / 2f
+            val usableWidth = (size.width - thumbRadius * 2f).coerceAtLeast(1f)
+            val thumbX = thumbRadius + usableWidth * clamped
+
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.28f),
+                topLeft = Offset(thumbRadius, trackTop),
+                size = Size(usableWidth, trackHeight),
+                cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+            )
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(thumbRadius, trackTop),
+                size = Size((thumbX - thumbRadius).coerceAtLeast(0f), trackHeight),
+                cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+            )
+            drawCircle(
+                color = Color.White,
+                radius = thumbRadius,
+                center = Offset(thumbX, centerY)
+            )
+        }
+    }
+}
+
+/**
  * Policy-compliant official YouTube IFrame embed player (`youtube-nocookie.com`).
  * - Uses `controls: 0` + `rel: 0` + auto-reset on ENDED to prevent suggested-video cards/shelves.
  * - Syncs play/pause, duration, and currentTime to clean native Compose controls via JS bridge.
@@ -624,12 +833,10 @@ private fun YouTubeControlBar(
 @Composable
 private fun YouTubeInAppPlayer(
     videoId: String,
-    isFullscreen: Boolean,
     webViewHolder: androidx.compose.runtime.MutableState<WebView?>,
     onReady: (durationSec: Float) -> Unit,
     onStateChange: (stateCode: Int) -> Unit,
     onTimeUpdate: (currentSec: Float, durationSec: Float) -> Unit,
-    onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -820,27 +1027,6 @@ private fun YouTubeInAppPlayer(
             },
             modifier = Modifier.fillMaxSize()
         )
-
-        // Subtle fullscreen rotate button only in fullscreen mode (in portrait, it lives on the control bar below)
-        if (isFullscreen) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .size(48.dp)
-                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                    .clickable(onClick = onToggleFullscreen)
-                    .testTag("youtube_fullscreen_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.FullscreenExit,
-                    contentDescription = "ছোট করুন",
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
     }
 }
 
@@ -1062,8 +1248,8 @@ private fun DirectHdVideoPlayer(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Slider(
-                        value = sliderFraction,
+                    VideoProgressSeekBar(
+                        fraction = sliderFraction,
                         onValueChange = {
                             sliderDragging = true
                             sliderFraction = it
@@ -1074,12 +1260,7 @@ private fun DirectHdVideoPlayer(
                             positionMs = target
                             sliderDragging = false
                         },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.35f)
-                        ),
-                        modifier = Modifier.fillMaxWidth().height(28.dp)
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

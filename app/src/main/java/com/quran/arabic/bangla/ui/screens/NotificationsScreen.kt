@@ -70,8 +70,8 @@ import com.quran.arabic.bangla.data.QuranText
 import com.quran.arabic.bangla.notifications.InboxNotification
 import com.quran.arabic.bangla.notifications.NotificationHelper
 import com.quran.arabic.bangla.notifications.NotificationType
+import com.quran.arabic.bangla.ui.components.CollapsibleMarkdownText
 import com.quran.arabic.bangla.ui.components.DeleteTier
-import com.quran.arabic.bangla.ui.components.MarkdownText
 import com.quran.arabic.bangla.ui.components.MultiStepDeleteDialog
 import com.quran.arabic.bangla.ui.components.PendingDeleteRequest
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
@@ -343,12 +343,17 @@ private fun NotificationInboxCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                MarkdownText(
+                CollapsibleMarkdownText(
                     markdown = item.bodyMarkdown,
                     fontFamily = banglaFont,
+                    fadeColor = MaterialTheme.colorScheme.surface,
                     textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
                     linkColor = extraColors.accent,
-                    accentColor = extraColors.accent
+                    accentColor = extraColors.accent,
+                    collapseCharThreshold = 150,
+                    collapseNewlineThreshold = 3,
+                    maxCollapsedHeight = 96.dp,
+                    toggleTestTag = "notification_read_more_${item.id}"
                 )
 
                 // Contextual action buttons
