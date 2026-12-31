@@ -829,7 +829,7 @@ private fun VideoProgressSeekBar(
  * - Strictly blocks external jumps to YouTube / browser apps and popups inside WebView.
  * - Preserves official YouTube branding per YouTube Terms of Service & Google Play policy.
  */
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 private fun YouTubeInAppPlayer(
     videoId: String,
@@ -849,12 +849,14 @@ private fun YouTubeInAppPlayer(
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
           <style>
             * { margin: 0; padding: 0; box-sizing: border-box; }
-            html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
-            #player { width: 100%; height: 100%; border: 0; }
+            html, body { width: 100%; height: 100%; background: #000; overflow: hidden; user-select: none; -webkit-user-select: none; }
+            #player, iframe { width: 100%; height: 100%; border: 0; pointer-events: none !important; }
+            #shield { position: fixed; inset: 0; z-index: 9999; background: transparent; pointer-events: auto; }
           </style>
         </head>
         <body>
           <div id="player"></div>
+          <div id="shield"></div>
           <script src="https://www.youtube.com/iframe_api"></script>
           <script>
             var ytPlayer = null;
@@ -954,8 +956,14 @@ private fun YouTubeInAppPlayer(
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     setBackgroundColor(AndroidColor.BLACK)
+                    isClickable = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                     isLongClickable = false
                     setOnLongClickListener { true }
+                    // Swallow all raw touch events before Chromium/YouTube iframe can react
+                    // (prevents tap-triggered title bar, copy-link, and suggested-video thumbnail popups).
+                    setOnTouchListener { _, _ -> true }
 
                     settings.apply {
                         javaScriptEnabled = true
