@@ -8,4 +8,4 @@
 
 নোট:
 - ডোমেইন চালু হওয়ার আগে `github.io/Quran` ঠিকানায় ডিজাইন ও ছবি লোড হবে না।
-- স্ক্রিনশট বিল্ডের সময় নামে। নিজের ছবি দিতে চাইলে `page/public/shots/`-এ shot1.webp, shot2.webp, shot3.webp রাখুন। ব্যানারের জন্য banner.webp।
+- অ্যাপের ৪টি স্ক্রিনশট দেওয়া আছে, ব্যানার বিল্ডের সময় নামে। নিজের ছবি দিতে চাইলে `page/public/shots/`-এ shot1.webp, shot2.webp, shot3.webp রাখুন। ব্যানারের জন্য banner.webp।

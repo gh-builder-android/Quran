@@ -13,10 +13,18 @@ const title = 'কুরআন বাংলা অ্যাপ ডাউনল�
 const desc = 'ফ্রি ও বিজ্ঞাপনমুক্ত কুরআন বাংলা অ্যান্ড্রয়েড অ্যাপ। অফলাইনে উসমানি আরবি, বাংলা ও ইংরেজি অনুবাদ, তাফসীর, অডিও তিলাওয়াত, নামাজের সময়সূচি ও কিবলা কম্পাস।';
 const shots = [
   ['shot1.webp', 'হোম স্ক্রিন ও সূরার তালিকা'],
-  ['shot2.webp', 'আরবি ও বাংলা আয়াত পাঠ'],
-  ['shot3.webp', 'তাফসীর, অডিও ও ইসলামিক টুলস'],
+  ['shot2.webp', 'তাফসীর লাইব্রেরি'],
+  ['shot3.webp', 'অডিও তিলাওয়াত ও ডাউনলোড'],
+  ['shot4.webp', 'বুকমার্ক'],
 ].filter(([f]) => existsSync(`public/shots/${f}`));
 
+// ফিচার কার্ডের আইকন (একই ক্রমে)
+const icons = [
+  'M12 6c-2-2-5-2-9-1v14c4-1 7-1 9 1 2-2 5-2 9-1V5c-4-1-7-1-9 1zm0 0v14',
+  'M6 3h9l4 4v14H6zM9 10h7M9 14h7M9 18h4',
+  'M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H4zM17 14h3v6h-3z',
+  'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm3.5 5.5-2 5-5 2 2-5z',
+];
 const features = [
   ['কুরআন পাঠ ও সার্চ', ['১১৪টি সূরা, ৬,২৩৬টি আয়াত অফলাইনে', 'মহিউদ্দীন খানের বাংলা ও Saheeh International ইংরেজি অনুবাদ', 'ভয়েস সার্চ, বুকমার্ক, নোট ও ডার্ক মোড']],
   ['তাফসীর ও শানে নুযূল', ['একবার ডাউনলোড করলে অফলাইনে পড়া যায়', 'তাফসীরের ভেতরে শব্দ খোঁজা']],
@@ -67,8 +75,11 @@ const ld = [
       <h1>কুরআন বাংলা</h1>
       <p class="lead">বিজ্ঞাপনমুক্ত অফলাইন আল-কুরআন অ্যাপ, আরবি, বাংলা ও ইংরেজি অনুবাদসহ</p>
       <a class="btn" href={apk} rel="nofollow">অ্যাপ ডাউনলোড করুন</a>
-      <p class="meta">{release.version && `ভার্সন ${release.version} · `}ফ্রি APK · Android 7.0+</p>
+      <p class="meta" id="hero-meta">{release.version && `ভার্সন ${release.version} · `}ফ্রি APK · Android 7.0+</p>
       <ul class="badges"><li>বিজ্ঞাপন নেই</li><li>অফলাইন</li><li>সম্পূর্ণ ফ্রি</li></ul>
+      {existsSync('public/shots/shot1.webp') && (
+        <img class="phone" src={`${root}shots/shot1.webp`} width="720" height="1518" alt="কুরআন বাংলা অ্যাপের হোম স্ক্রিন" />
+      )}
     </div>
   </header>
 
@@ -91,8 +102,8 @@ const ld = [
     <section class="wrap">
       <h2>যা যা পাবেন</h2>
       <div class="grid">
-        {features.map(([h, list]) => (
-          <article class="card"><h3>{h}</h3><ul>{(list as string[]).map((x) => <li>{x}</li>)}</ul></article>
+        {features.map(([h, list], i) => (
+          <article class="card"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icons[i]} /></svg><h3>{h}</h3><ul>{(list as string[]).map((x) => <li>{x}</li>)}</ul></article>
         ))}
       </div>
     </section>
@@ -117,6 +128,13 @@ const ld = [
   </footer>
 
   <div class="sticky"><a class="btn" href={apk} rel="nofollow">অ্যাপ ডাউনলোড করুন</a></div>
+  <script>
+    const bar = document.querySelector('.sticky');
+    const mark = document.querySelector('#hero-meta');
+    if (bar && mark) {
+      new IntersectionObserver(([e]) => bar.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(mark);
+    }
+  </script>
 </body>
 </html>
 
@@ -125,7 +143,9 @@ const ld = [
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: var(--bg); color: var(--text); font: 400 18px/1.7 'Hind Siliguri', sans-serif; padding-bottom: 96px; }
   .wrap { max-width: 960px; margin: 0 auto; padding: 32px 16px; }
-  .hero { text-align: center; background: radial-gradient(circle at 50% 0, #14604a, var(--bg) 75%); }
+  .hero { text-align: center; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' fill='none' stroke='%23ffd66b' stroke-opacity='.09'%3E%3Cpath d='M17 17h30v30H17zM32 11l21 21-21 21-21-21z'/%3E%3C/svg%3E"), radial-gradient(circle at 50% 0, #14604a, var(--bg) 75%); }
+  .phone { display: block; width: min(70vw, 280px); height: auto; margin: 32px auto 0; border: 8px solid #000; border-radius: 34px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  .icon { width: 36px; height: 36px; fill: none; stroke: var(--gold); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .ayah { font: 700 30px/2 'Amiri', serif; color: var(--gold); }
   .logo { width: 168px; height: 168px; border-radius: 36px; margin: 8px auto; }
   h1 { font-size: clamp(40px, 11vw, 64px); line-height: 1.4; }
@@ -150,7 +170,8 @@ const ld = [
   details p { margin-top: 8px; color: var(--muted); }
   footer { text-align: center; }
   footer a { color: var(--gold); }
-  .sticky { position: fixed; inset: auto 0 0 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(6, 40, 30, .95); text-align: center; }
+  .sticky { position: fixed; inset: auto 0 0 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(6, 40, 30, .95); text-align: center; visibility: hidden; }
+  .sticky.show { visibility: visible; }
   .sticky .btn { display: block; max-width: 420px; margin: 0 auto; }
   @media (min-width: 760px) { .sticky { display: none; } body { padding-bottom: 0; } }
 </style>
