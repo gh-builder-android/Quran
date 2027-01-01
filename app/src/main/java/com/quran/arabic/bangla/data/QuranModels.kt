@@ -384,6 +384,11 @@ object QuranConstants {
             url = "https://quranenc.com"
         ),
         SourceItem(
+            title = "কালার-কোডেড তাজবিদ (QUL / Quran.com API v4)",
+            description = "অপশনাল অফলাইন তাজবিদ ডেটাবেজের জন্য Tarteel-এর Quranic Universal Library (qul.tarteel.ai) SQLite/JSON ইমপোর্ট ও Quran.com API v4 (uthmani_tajweed) সমর্থিত। কোনো হরকত বা চিহ্ন নিজে থেকে পরিবর্তন করা হয় না।",
+            url = "https://qul.tarteel.ai"
+        ),
+        SourceItem(
             title = "বাংলা ও ইংরেজি অনুবাদ (Tanzil.net)",
             description = "বাংলা অনুবাদ: মুহিউদ্দীন খান · ইংরেজি অনুবাদ: Saheeh International। সরাসরি Tanzil.net-এর যাচাইকৃত অনুবাদ সংগ্রহ থেকে অফলাইনে যুক্ত।",
             url = "https://tanzil.net"

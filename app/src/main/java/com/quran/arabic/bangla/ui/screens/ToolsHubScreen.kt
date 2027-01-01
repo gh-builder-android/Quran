@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.SelfImprovement
@@ -91,7 +92,8 @@ fun ToolsHubScreen(
     onOpenTopics: () -> Unit = {},
     onOpenZakat: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
-    onOpenJumma: () -> Unit = {}
+    onOpenJumma: () -> Unit = {},
+    onOpenTajweed: () -> Unit = {}
 ) {
     val extraColors = LocalQuranColors.current
     val hijri = remember(preferences.hijriOffsetDays, preferences.useBanglaDigits) {
@@ -187,6 +189,16 @@ fun ToolsHubScreen(
                     fontWeight = FontWeight.Bold,
                     color = extraColors.accent,
                     modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                )
+            }
+            item {
+                ToolRowCard(
+                    icon = Icons.Filled.Palette,
+                    title = "কালার-কোডেড তাজবিদ ও QUL",
+                    subtitle = "গুন্নাহ, ইদগাম, ইখফা, ইকলাব, কলকলাহ ও মাদ্দ (SQLite + ডার্ক মোড)",
+                    banglaFont = banglaFont,
+                    testTag = "tool_tajweed",
+                    onClick = onOpenTajweed
                 )
             }
             item {

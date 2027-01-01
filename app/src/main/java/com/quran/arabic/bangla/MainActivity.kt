@@ -109,6 +109,7 @@ import com.quran.arabic.bangla.ui.screens.SettingsScreen
 import com.quran.arabic.bangla.ui.screens.SetupWizardScreen
 import com.quran.arabic.bangla.ui.screens.SourcesScreen
 import com.quran.arabic.bangla.ui.screens.TafsirLibraryScreen
+import com.quran.arabic.bangla.ui.screens.TajweedSettingsScreen
 import com.quran.arabic.bangla.ui.screens.TasbihScreen
 import com.quran.arabic.bangla.ui.screens.ToolsHubScreen
 import com.quran.arabic.bangla.ui.screens.TopicQuranScreen
@@ -154,6 +155,7 @@ private const val ROUTE_TOPICS = "topics"
 private const val ROUTE_ZAKAT = "zakat"
 private const val ROUTE_INSIGHTS = "insights"
 private const val ROUTE_JUMMA = "jumma"
+private const val ROUTE_TAJWEED = "tajweed"
 
 private data class BottomNavTab(
     val route: String,
@@ -824,6 +826,9 @@ private fun QuranApp(
                                             viewModel.refreshStorageStats()
                                             navController.navigate(ROUTE_SETTINGS)
                                         },
+                                        onOpenTajweed = {
+                                            navController.navigate(ROUTE_TAJWEED) { launchSingleTop = true }
+                                        },
                                         onToast = viewModel::emitToast
                                     )
                                 }
@@ -863,7 +868,8 @@ private fun QuranApp(
                                         onOpenTopics = { navController.navigate(ROUTE_TOPICS) { launchSingleTop = true } },
                                         onOpenZakat = { navController.navigate(ROUTE_ZAKAT) { launchSingleTop = true } },
                                         onOpenInsights = { navController.navigate(ROUTE_INSIGHTS) { launchSingleTop = true } },
-                                        onOpenJumma = { navController.navigate(ROUTE_JUMMA) { launchSingleTop = true } }
+                                        onOpenJumma = { navController.navigate(ROUTE_JUMMA) { launchSingleTop = true } },
+                                        onOpenTajweed = { navController.navigate(ROUTE_TAJWEED) { launchSingleTop = true } }
                                     )
                                 }
 
@@ -1149,6 +1155,18 @@ private fun QuranApp(
                                             ensureNotificationPermission()
                                             navController.navigate(ROUTE_REMINDERS) { launchSingleTop = true }
                                         }
+                                    )
+                                }
+
+                                composable(ROUTE_TAJWEED) {
+                                    TajweedSettingsScreen(
+                                        surahs = state.surahs,
+                                        isDarkTheme = preferences.themeMode.isDark,
+                                        useBanglaDigits = preferences.useBanglaDigits,
+                                        arabicFont = arabicFont,
+                                        banglaFont = banglaFont,
+                                        onBack = { navController.popBackStack() },
+                                        onToast = viewModel::emitToast
                                     )
                                 }
                             }

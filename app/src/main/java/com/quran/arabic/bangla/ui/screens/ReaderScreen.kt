@@ -115,6 +115,10 @@ import com.quran.arabic.bangla.ui.components.ShareCardDialog
 import com.quran.arabic.bangla.ui.components.SurahBannerCard
 import com.quran.arabic.bangla.ui.components.TafsirBottomSheet
 import com.quran.arabic.bangla.ui.theme.LocalQuranColors
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.AnnotatedString
+import com.quran.arabic.bangla.data.tajweed.TajweedPreferences
+import com.quran.arabic.bangla.data.tajweed.TajweedRepositoryHolder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -153,6 +157,7 @@ fun ReaderScreen(
     onEnglishToggle: (Boolean) -> Unit,
     onOpenAudioManager: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTajweed: () -> Unit = {},
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -172,6 +177,20 @@ fun ReaderScreen(
     var fullScreenMode by remember { mutableStateOf(false) }
     var autoScrollActive by remember { mutableStateOf(false) }
     var autoScrollSpeed by remember { mutableFloatStateOf(1.2f) }
+
+    // Opt-in Tajweed overlay (defaults to OFF; never modifies bundled quran.tsv)
+    val tajweedRepo = remember(context) { TajweedRepositoryHolder.get(context) }
+    LaunchedEffect(context) { TajweedPreferences.init(context) }
+    val tajweedEnabled by TajweedPreferences.enabledFlow.collectAsStateWithLifecycle()
+    val tajweedDbVersion by tajweedRepo.dbVersion.collectAsStateWithLifecycle()
+    var tajweedSurahMap by remember(surah.id) { mutableStateOf<Map<Int, AnnotatedString>>(emptyMap()) }
+    LaunchedEffect(surah.id, tajweedEnabled, tajweedDbVersion, preferences.themeMode.isDark) {
+        tajweedSurahMap = if (tajweedEnabled) {
+            tajweedRepo.loadSurahAnnotated(surah.id, preferences.themeMode.isDark)
+        } else {
+            emptyMap()
+        }
+    }
 
     LaunchedEffect(autoScrollActive, autoScrollSpeed) {
         while (autoScrollActive) {
@@ -375,6 +394,13 @@ fun ReaderScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text("তাজবিদ রং ও QUL সেটিংস") },
+                                onClick = {
+                                    showMenu = false
+                                    onOpenTajweed()
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.settings_label)) },
                                 onClick = {
                                     showMenu = false
@@ -461,6 +487,7 @@ fun ReaderScreen(
 
                     AyahCard(
                         ayah = ayah,
+                        tajweedText = if (tajweedEnabled) tajweedSurahMap[ayah.num] else null,
                         preferences = preferences,
                         focusMode = focusMode,
                         isPlaying = isPlayingThisAyah,
@@ -696,6 +723,7 @@ fun ReaderScreen(
 @Composable
 private fun AyahCard(
     ayah: Ayah,
+    tajweedText: AnnotatedString? = null,
     preferences: UserPreferences,
     isPlaying: Boolean,
     isPaused: Boolean,
@@ -796,16 +824,29 @@ private fun AyahCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Text(
-                    text = ayah.ar,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = preferences.arabicFontSize.sp,
-                    lineHeight = (preferences.arabicFontSize * 1.9f).sp,
-                    fontFamily = arabicFont,
-                    textAlign = TextAlign.Right,
-                    style = TextStyle(textDirection = TextDirection.Rtl),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (tajweedText != null) {
+                    Text(
+                        text = tajweedText,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = preferences.arabicFontSize.sp,
+                        lineHeight = (preferences.arabicFontSize * 1.9f).sp,
+                        fontFamily = arabicFont,
+                        textAlign = TextAlign.Right,
+                        style = TextStyle(textDirection = TextDirection.Rtl),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text(
+                        text = ayah.ar,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = preferences.arabicFontSize.sp,
+                        lineHeight = (preferences.arabicFontSize * 1.9f).sp,
+                        fontFamily = arabicFont,
+                        textAlign = TextAlign.Right,
+                        style = TextStyle(textDirection = TextDirection.Rtl),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             if (!focusMode && preferences.showBangla) {
