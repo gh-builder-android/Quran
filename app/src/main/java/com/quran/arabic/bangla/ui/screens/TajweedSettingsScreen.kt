@@ -213,11 +213,7 @@ fun TajweedSettingsScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = if (stats.hasTaggedVerses) {
-                                    "চালু করলে রিডারে আরবি অক্ষরের উপর তাজবিদ রং দেখাবে। মূল টেক্সট/হরকত পরিবর্তন হয় না।"
-                                } else {
-                                    "প্রথমে নিচ থেকে তাজবিদ ডেটা ডাউনলোড বা QUL ফাইল ইমপোর্ট করুন।"
-                                },
+                                text = "চালু করলে রিডারের ১১৪ সূরার ৬,২৩৬ আয়াতেই সাথে সাথে অফলাইনে তাজবিদ রং দেখাবে। রিডারের উপরের প্যালেট আইকনে ট্যাপ করেও অন/অফ করা যায়।",
                                 fontFamily = banglaFont,
                                 fontSize = 12.sp,
                                 color = extraColors.subText
@@ -227,12 +223,8 @@ fun TajweedSettingsScreen(
                         Switch(
                             checked = tajweedEnabled,
                             onCheckedChange = { checked ->
-                                if (checked && stats.verseCount == 0) {
-                                    onToast("আগে তাজবিদ ডেটা ডাউনলোড বা ইমপোর্ট করুন")
-                                } else {
-                                    TajweedPreferences.setEnabled(context, checked)
-                                    onToast(if (checked) "তাজবিদ রং চালু হয়েছে" else "তাজবিদ রং বন্ধ হয়েছে")
-                                }
+                                TajweedPreferences.setEnabled(context, checked)
+                                onToast(if (checked) "তাজবিদ রং চালু হয়েছে" else "তাজবিদ রং বন্ধ হয়েছে")
                             },
                             modifier = Modifier.testTag("tajweed_toggle_switch")
                         )
@@ -369,14 +361,11 @@ fun TajweedSettingsScreen(
                             }
                             Button(
                                 onClick = {
+                                    isWorking = true
                                     scope.launch {
-                                        val res = repo.downloadFromQuranComApi(listOf(1))
-                                        res.onSuccess { count ->
-                                            TajweedPreferences.setEnabled(context, true)
-                                            onToast("সূরা ফাতিহা প্রস্তুত ($count আয়াত)")
-                                        }.onFailure { err ->
-                                            onToast("ব্যর্থ: ${err.localizedMessage ?: "ইন্টারনেট চেক করুন"}")
-                                        }
+                                        val count = repo.ensureBundledSeeded(force = true)
+                                        isWorking = false
+                                        onToast("ইন-অ্যাপ অফলাইন তাজবিদ প্রস্তুত ($count আয়াত)")
                                     }
                                 },
                                 enabled = !isWorking,
@@ -384,11 +373,11 @@ fun TajweedSettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
-                                    .testTag("tajweed_download_fatihah")
+                                    .testTag("tajweed_reload_bundled")
                             ) {
-                                Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("সূরা ফাতিহা (১) ডাউনলোড ও পরীক্ষা", fontFamily = banglaFont)
+                                Text("ইন-অ্যাপ তাজবিদ পুনরায় লোড (৬,২৩৬ আয়াত)", fontFamily = banglaFont)
                             }
 
                             OutlinedButton(
@@ -397,7 +386,7 @@ fun TajweedSettingsScreen(
                                         val res = repo.downloadFromQuranComApi((1..114).toList())
                                         res.onSuccess { count ->
                                             TajweedPreferences.setEnabled(context, true)
-                                            onToast("সম্পূর্ণ কুরআন তাজবিদ সম্পন্ন ($count আয়াত)")
+                                            onToast("সম্পূর্ণ কুরআন তাজবিদ আপডেট সম্পন্ন ($count আয়াত)")
                                         }.onFailure { err ->
                                             if (err !is kotlinx.coroutines.CancellationException) {
                                                 onToast("ব্যর্থ: ${err.localizedMessage ?: "ইন্টারনেট চেক করুন"}")
@@ -413,7 +402,7 @@ fun TajweedSettingsScreen(
                             ) {
                                 Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("সম্পূর্ণ ১১৪ সূরা অফলাইন ডাউনলোড", fontFamily = banglaFont)
+                                Text("অনলাইন থেকে পুনরায় আপডেট (Quran.com API v4)", fontFamily = banglaFont)
                             }
 
                             OutlinedButton(
@@ -663,9 +652,10 @@ fun TajweedSettingsScreen(
                             color = extraColors.accent
                         )
                         Text(
-                            text = "• মূল অফলাইন আরবি টেক্সট: quranenc.com / quran-json 3.1.2 (CC BY-SA 4.0) — অপরিবর্তিত রাখা হয়েছে।\n" +
-                                "• তাজবিদ ট্যাগ: Quran.com API v4 (uthmani_tajweed) অথবা আপনার ইমপোর্ট করা Tarteel QUL (qul.tarteel.ai) SQLite/JSON। কোনো হরকত বা তাসবীহ নিজে থেকে পরিবর্তন করা হয় না।\n" +
-                                "• ফন্ট: বর্তমান Amiri Quran (SIL OFL 1.1) হরকত না ভেঙে ও RTL ঠিক রেখে কালার-কোডেড তাজবিদ প্রদর্শন করে। কপিরাইটযুক্ত KFGQPC/QUL ফন্ট নিজে থেকে বান্ডেল করা হয়নি।",
+                            text = "• মূল অফলাইন আরবি টেক্সট: Quran Foundation / Quran.com API v4 (uthmani, KFGQPC Madani Mushaf মানদণ্ড, ৬,২৩৬ আয়াত) সরাসরি অ্যাপে সংযুক্ত।\n" +
+                                "• ইন-অ্যাপ কালার-কোডেড তাজবিদ: Quran.com API v4 (uthmani_tajweed, ৬,২৩৬ আয়াত) সরাসরি assets/uthmani_tajweed.tsv-এ অপরিবর্তিত রাখা হয়েছে। শুধু Amiri Quran ফন্টে দেখানোর সময় লিগ্যাসি U+0672 কোড পয়েন্টটি স্ট্যান্ডার্ড U+0670 (খাঁড়া যবর)-এ রেন্ডার করা হয়।\n" +
+                                "• স্বচ্ছতা নোট: Quran.com-এর পুরোনো uthmani_tajweed ট্যাগে সূরা ২:৪-এ 'وَبِٱلْأَخِرَةِ' এনকোডিং আছে, যেখানে মূল uthmani-তে সঠিক 'وَبِٱلْـَٔاخِرَةِ' রয়েছে। মূল টেক্সট কোনোভাবেই নিজ থেকে বদলানো হয়নি। আপনি চাইলে qul.tarteel.ai থেকে নিজস্ব QUL SQLite/JSON ফাইলও ইমপোর্ট করতে পারবেন।\n" +
+                                "• ফন্ট: Amiri Quran (SIL OFL 1.1)।",
                             fontFamily = banglaFont,
                             fontSize = 12.sp,
                             lineHeight = 18.sp,

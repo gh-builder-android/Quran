@@ -55,11 +55,71 @@ class TajweedRepository(private val appContext: Context) {
     @Volatile
     private var cancelRequested = false
 
+    @Volatile
+    private var suppressAutoSeed = false
+
+    private val seedLock = Any()
+
+    /**
+     * Automatically populates the local indexed SQLite database from the pre-bundled
+     * `assets/uthmani_tajweed.tsv` (6,236 official Quran.com API v4 verses) on first use.
+     * Runs safely off the main thread and never overwrites user-imported QUL data.
+     */
+    suspend fun ensureBundledSeeded(force: Boolean = false): Int = withContext(Dispatchers.IO) {
+        if (!force && suppressAutoSeed) return@withContext 0
+        synchronized(seedLock) {
+            if (!force) {
+                val stats = db.getStats()
+                if (stats.verseCount >= 6236 || (stats.verseCount > 0 && !stats.sourceSummary.contains(SOURCE_BUNDLED_LABEL))) {
+                    return@withContext 0
+                }
+            }
+            val rows = ArrayList<TajweedVerseRow>(6236)
+            BufferedReader(InputStreamReader(appContext.assets.open(BUNDLED_ASSET_NAME), Charsets.UTF_8)).use { reader ->
+                var line = reader.readLine()
+                while (line != null) {
+                    if (line.isNotBlank()) {
+                        val firstTab = line.indexOf('\t')
+                        val secondTab = if (firstTab >= 0) line.indexOf('\t', firstTab + 1) else -1
+                        if (firstTab > 0 && secondTab > firstTab) {
+                            val s = line.substring(0, firstTab).toIntOrNull()
+                            val a = line.substring(firstTab + 1, secondTab).toIntOrNull()
+                            val rawTagged = line.substring(secondTab + 1)
+                            if (s != null && a != null && s in 1..114 && a >= 1 && rawTagged.isNotBlank()) {
+                                rows.add(
+                                    TajweedVerseRow(
+                                        surahId = s,
+                                        ayahNum = a,
+                                        textUthmani = TajweedParser.stripMarkupOnly(rawTagged),
+                                        textTajweed = rawTagged,
+                                        source = SOURCE_BUNDLED_LABEL
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    line = reader.readLine()
+                }
+            }
+            if (rows.isNotEmpty()) {
+                db.upsertVerses(rows)
+                suppressAutoSeed = false
+                synchronized(parsedSurahCache) { parsedSurahCache.evictAll() }
+                synchronized(annotatedAyahCache) { annotatedAyahCache.evictAll() }
+                TajweedPreferences.setLastSource(appContext, SOURCE_BUNDLED_LABEL)
+                _dbVersion.value += 1
+            }
+            rows.size
+        }
+    }
+
     suspend fun getStats(): TajweedDbStats = withContext(Dispatchers.IO) {
+        ensureBundledSeeded()
         db.getStats()
     }
 
     suspend fun getDownloadedSurahIds(): Set<Int> = withContext(Dispatchers.IO) {
+        ensureBundledSeeded()
         db.getDownloadedSurahIds()
     }
 
@@ -67,6 +127,7 @@ class TajweedRepository(private val appContext: Context) {
         surahId: Int,
         isDark: Boolean
     ): Map<Int, AnnotatedString> = withContext(Dispatchers.IO) {
+        ensureBundledSeeded()
         val parsedMap = getOrLoadParsedSurah(surahId)
         if (parsedMap.isEmpty()) return@withContext emptyMap()
         val result = HashMap<Int, AnnotatedString>(parsedMap.size)
@@ -514,6 +575,7 @@ class TajweedRepository(private val appContext: Context) {
     }
 
     suspend fun clearDatabase() = withContext(Dispatchers.IO) {
+        suppressAutoSeed = true
         db.clearAll()
         synchronized(parsedSurahCache) { parsedSurahCache.evictAll() }
         synchronized(annotatedAyahCache) { annotatedAyahCache.evictAll() }
@@ -523,6 +585,8 @@ class TajweedRepository(private val appContext: Context) {
     }
 
     companion object {
+        private const val BUNDLED_ASSET_NAME = "uthmani_tajweed.tsv"
+        private const val SOURCE_BUNDLED_LABEL = "Quran.com API v4 (ইন-অ্যাপ)"
         private const val API_BASE = "https://api.quran.com/api/v4/quran/verses/uthmani_tajweed"
         private const val SOURCE_QURAN_COM_V4 = "Quran.com API v4"
         private const val SOURCE_QUL_IMPORT = "QUL Import"

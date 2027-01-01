@@ -1,5 +1,5 @@
-Arabic text: Uthmani text from The Noble Qur'an Encyclopedia (quranenc.com), via the quran-json 3.1.2 package (CC BY-SA 4.0).
-Only change: open-tanween code points mapped to Unicode U+08F0-U+08F2.
+Arabic text: Official Uthmani text (6,236 verses) from Quran Foundation / Quran.com API v4 (https://api.quran.com/api/v4/quran/verses/uthmani), aligned with the KFGQPC Madani Mushaf standard.
+Tajweed data: Official inline Tajweed text (6,236 verses) from Quran Foundation / Quran.com API v4 (https://api.quran.com/api/v4/quran/verses/uthmani_tajweed), stored raw in assets/uthmani_tajweed.tsv. Display-only mapping: legacy U+0672 is rendered as standard U+0670 (dagger alif) for Amiri Quran font compatibility; raw file is unmodified. Optional QUL SQLite/JSON import supported (https://qul.tarteel.ai).
 Bangla translation: Muhiuddin Khan (via tanzil.net). English: Saheeh International (via tanzil.net).
 Audio: Mishary Rashid Alafasy, streamed from everyayah.com.
 Font: Amiri Quran, SIL Open Font License 1.1.

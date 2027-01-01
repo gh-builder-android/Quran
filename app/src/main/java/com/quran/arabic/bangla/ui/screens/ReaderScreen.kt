@@ -51,10 +51,12 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -320,6 +322,21 @@ fun ReaderScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f)
                     )
+
+                    IconButton(
+                        onClick = {
+                            val next = !tajweedEnabled
+                            TajweedPreferences.setEnabled(context, next)
+                            onToast(if (next) "তাজবিদ রং চালু হয়েছে" else "তাজবিদ রং বন্ধ হয়েছে")
+                        },
+                        modifier = Modifier.testTag("reader_tajweed_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (tajweedEnabled) Icons.Filled.Palette else Icons.Outlined.Palette,
+                            contentDescription = if (tajweedEnabled) "তাজবিদ রং বন্ধ করুন" else "তাজবিদ রং চালু করুন",
+                            tint = if (tajweedEnabled) extraColors.headerAccent else extraColors.headerFg
+                        )
+                    }
 
                     IconButton(
                         onClick = { showAppearanceSheet = true },

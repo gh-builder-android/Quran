@@ -379,13 +379,13 @@ object QuranConstants {
 
     val VERIFIED_SOURCES: List<SourceItem> = listOf(
         SourceItem(
-            title = "আরবি উসমানী টেক্সট (Uthmani Script)",
-            description = "The Noble Qur'an Encyclopedia (quranenc.com), quran-json 3.1.2 (CC BY-SA 4.0) থেকে সংগৃহীত। মূল আরবি অক্ষরের কোনো পরিবর্তন করা হয়নি; উন্মুক্ত তানউইন সঠিকভাবে প্রদর্শনের জন্য Unicode U+08F0–U+08F2-এ ম্যাপ করা।",
-            url = "https://quranenc.com"
+            title = "আরবি উসমানী টেক্সট (Quran.com API v4 · KFGQPC মানদণ্ড)",
+            description = "Quran Foundation / Quran.com API v4 (api.quran.com/api/v4/quran/verses/uthmani) থেকে সরাসরি ১১৪ সূরা ও ৬,২৩৬ আয়াত অফলাইনে সংযুক্ত (আগের quranenc.com আরবি টেক্সট প্রতিস্থাপিত)। মূল অক্ষর ও হরকত অপরিবর্তিত; Amiri Quran ফন্টে ০টি অনুপস্থিত গ্লিফ।",
+            url = "https://quran.com"
         ),
         SourceItem(
-            title = "কালার-কোডেড তাজবিদ (QUL / Quran.com API v4)",
-            description = "অপশনাল অফলাইন তাজবিদ ডেটাবেজের জন্য Tarteel-এর Quranic Universal Library (qul.tarteel.ai) SQLite/JSON ইমপোর্ট ও Quran.com API v4 (uthmani_tajweed) সমর্থিত। কোনো হরকত বা চিহ্ন নিজে থেকে পরিবর্তন করা হয় না।",
+            title = "ইন-অ্যাপ কালার-কোডেড তাজবিদ (Quran.com API v4 / QUL)",
+            description = "api.quran.com/api/v4/quran/verses/uthmani_tajweed থেকে ৬,২৩৬ আয়াতের মূল তাজবিদ ট্যাগসহ সরাসরি অ্যাপে (assets/uthmani_tajweed.tsv) যুক্ত। ফন্ট সামঞ্জস্যের জন্য শুধু রেন্ডারিংয়ে U+0672→U+0670 ম্যাপ করা; ফাইল অপরিবর্তিত। পাশাপাশি qul.tarteel.ai থেকে কাস্টম SQLite/JSON ইমপোর্টও সমর্থিত।",
             url = "https://qul.tarteel.ai"
         ),
         SourceItem(

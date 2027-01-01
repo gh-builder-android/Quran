@@ -113,7 +113,9 @@ object TajweedParser {
                 if (endMarkerDepth == 0) out.append(ch)
                 i++
             } else {
-                if (endMarkerDepth == 0) out.append(ch)
+                // Display-only font compatibility: Quran.com uthmani_tajweed uses legacy U+0672
+                // for dagger alif (U+0670). Stored files/SQLite remain 100% raw & unmodified.
+                if (endMarkerDepth == 0) out.append(if (ch == '\u0672') '\u0670' else ch)
                 i++
             }
         }
